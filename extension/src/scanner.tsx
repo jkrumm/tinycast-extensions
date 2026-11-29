@@ -20,6 +20,8 @@ import type { PaperResult } from "./paper/result";
 import type { ScanMode } from "./paper/actions";
 import { InboxState, ScanCheck, ScanState } from "./scan/parse";
 import {
+  actionRows,
+  ActionRow,
   checkMode,
   filedRows,
   filedTitle,
@@ -28,11 +30,13 @@ import {
   headline,
   inboxPollMs,
   journey,
+  pendingSummary,
   pollMs,
   resultToast,
   reviewRows,
   ReviewRow,
   scanModeOf,
+  scanningRow,
   sizeText,
   Step,
   StepState,
@@ -64,8 +68,12 @@ async function runWithToast(
   toast.title = result.message;
 }
 
-// Discard and a submit over a failed Scan More ask first; the rest run at once.
-async function confirmed(action: ViewAction): Promise<boolean> {
+// Every submit asks first, with the page count; discard and a submit over a
+// failed Scan More ask too. The rest run at once.
+async function confirmed(
+  action: ViewAction,
+  summary: string,
+): Promise<boolean> {
   if (action.confirm === "discard") {
     return confirmAlert({
       title: "Discard the pending scan?",
@@ -88,8 +96,23 @@ async function confirmed(action: ViewAction): Promise<boolean> {
       },
     });
   }
+  if (action.confirm === "submit") {
+    return confirmAlert({
+      title: `Submit ${summary}?`,
+      message:
+        "Count the sheets first: the scanner reports a feeder that stopped mid-stack as a success. Scan More appends the rest.",
+      primaryAction: { title: "Submit Scan" },
+    });
+  }
   return true;
 }
+
+const ROW_ICON: Record<ActionRow["icon"], Image.ImageLike> = {
+  scan: Icon.Play,
+  more: Icon.Plus,
+  submit: Icon.Checkmark,
+  discard: { source: Icon.Trash, tintColor: Color.Red },
+};
 
 function stepIcon(state: StepState): Image.ImageLike {
   switch (state) {
@@ -120,58 +143,83 @@ function ScanLog() {
   );
 }
 
-function flowPanel(flow: FlowActions, run: Run, reload: () => void) {
+function footerAction(action: ViewAction, reload: () => void) {
+  return action.id === "open-log" ? (
+    <Action.Push key={action.id} title={action.title} target={<ScanLog />} />
+  ) : (
+    <Action
+      key={action.id}
+      title={action.title}
+      icon={Icon.ArrowClockwise}
+      shortcut={Keyboard.Shortcut.Common.Refresh}
+      onAction={reload}
+    />
+  );
+}
+
+function openArgoAction() {
+  return (
+    <Action
+      title="Open in Argo"
+      shortcut={Keyboard.Shortcut.Common.Open}
+      onAction={() => open(`${documentsUrl()}/scan`)}
+    />
+  );
+}
+
+function footerSection(flow: FlowActions, reload: () => void) {
+  return (
+    <ActionPanel.Section>
+      {flow.footer.map((action) => footerAction(action, reload))}
+      {openArgoAction()}
+    </ActionPanel.Section>
+  );
+}
+
+function newScanSection(flow: FlowActions, run: Run) {
+  if (flow.newScan.length === 0) return null;
+  return (
+    <ActionPanel.Section title="New scan (files the pending one first)">
+      {flow.newScan.map((action) => (
+        <Action key={action.id} title={action.title} onAction={run(action)} />
+      ))}
+    </ActionPanel.Section>
+  );
+}
+
+// A Next row: its own action first, then the new scans, then the footer.
+function nextPanel(
+  action: ViewAction,
+  flow: FlowActions,
+  run: Run,
+  reload: () => void,
+) {
   return (
     <ActionPanel>
-      {flow.primary ? (
-        <Action title={flow.primary.title} onAction={run(flow.primary)} />
-      ) : null}
-      {flow.main.map((action) => (
-        <Action
-          key={action.id}
-          title={action.title}
-          style={
-            action.confirm === "discard"
-              ? Action.Style.Destructive
-              : Action.Style.Regular
-          }
-          onAction={run(action)}
-        />
-      ))}
-      {flow.newScan.length > 0 ? (
-        <ActionPanel.Section title="New scan (files the pending one first)">
-          {flow.newScan.map((action) => (
-            <Action
-              key={action.id}
-              title={action.title}
-              onAction={run(action)}
-            />
-          ))}
-        </ActionPanel.Section>
-      ) : null}
+      <Action
+        title={action.title}
+        style={
+          action.confirm === "discard"
+            ? Action.Style.Destructive
+            : Action.Style.Regular
+        }
+        onAction={run(action)}
+      />
+      {newScanSection(flow, run)}
+      {footerSection(flow, reload)}
+    </ActionPanel>
+  );
+}
+
+// A Progress row never runs a scan, submit or discard: Refresh first.
+function readOnlyPanel(flow: FlowActions, reload: () => void) {
+  const refresh = flow.footer.filter((action) => action.id === "refresh");
+  const rest = flow.footer.filter((action) => action.id !== "refresh");
+  return (
+    <ActionPanel>
       <ActionPanel.Section>
-        {flow.footer.map((action) =>
-          action.id === "open-log" ? (
-            <Action.Push
-              key={action.id}
-              title={action.title}
-              target={<ScanLog />}
-            />
-          ) : (
-            <Action
-              key={action.id}
-              title={action.title}
-              icon={Icon.ArrowClockwise}
-              shortcut={Keyboard.Shortcut.Common.Refresh}
-              onAction={reload}
-            />
-          ),
-        )}
-        <Action
-          title="Open in Argo"
-          shortcut={Keyboard.Shortcut.Common.Open}
-          onAction={() => open(`${documentsUrl()}/scan`)}
-        />
+        {[...refresh, ...rest].map((action) => footerAction(action, reload))}
+        {openArgoAction()}
       </ActionPanel.Section>
     </ActionPanel>
   );
@@ -215,7 +263,7 @@ function reviewPanel(row: ReviewRow, run: Run) {
   );
 }
 
-function stepRow(step: Step, flow: FlowActions, run: Run, reload: () => void) {
+function stepRow(step: Step, flow: FlowActions, reload: () => void) {
   return (
     <List.Item
       key={step.id}
@@ -223,7 +271,51 @@ function stepRow(step: Step, flow: FlowActions, run: Run, reload: () => void) {
       subtitle={step.subtitle}
       icon={stepIcon(step.state)}
       accessories={step.tag ? [{ tag: step.tag }] : []}
-      actions={flowPanel(flow, run, reload)}
+      actions={readOnlyPanel(flow, reload)}
+    />
+  );
+}
+
+// The Next section: one row per main action; while a scan runs, the running
+// row; when paper did not answer, the failure row.
+function nextRows(
+  scan: ScanState,
+  flow: FlowActions,
+  run: Run,
+  reload: () => void,
+  nowMs: number,
+) {
+  if (!scan.ok) {
+    return (
+      <List.Item
+        title="Scan unavailable"
+        subtitle={scan.message}
+        icon={{ source: Icon.Warning, tintColor: Color.Orange }}
+        actions={silentPanel(reload)}
+      />
+    );
+  }
+  const rows = actionRows(scan);
+  if (rows.length > 0) {
+    return rows.map((row) => (
+      <List.Item
+        key={`next-${row.action.id}`}
+        title={row.action.title}
+        subtitle={row.subtitle}
+        icon={ROW_ICON[row.icon]}
+        actions={nextPanel(row.action, flow, run, reload)}
+      />
+    ));
+  }
+  const running = scanningRow(scan, nowMs);
+  if (!running) return null;
+  return (
+    <List.Item
+      key="next-scanning"
+      title={running.title}
+      subtitle={running.subtitle}
+      icon={Icon.Clock}
+      actions={<ActionPanel>{footerSection(flow, reload)}</ActionPanel>}
     />
   );
 }
@@ -293,8 +385,9 @@ export default function Scanner() {
     revalidateInbox();
   };
 
+  const summary = scan ? pendingSummary(scan) : "";
   const run: Run = (action) => async () => {
-    if (!(await confirmed(action))) return;
+    if (!(await confirmed(action, summary))) return;
     if (scanModeOf(action.id)) startedAt.current = Date.now();
     await runWithToast(action.title, () => runFlowAction(action));
     // The action's own toast says the result; the poll must not repeat it.
@@ -313,19 +406,15 @@ export default function Scanner() {
       searchBarPlaceholder="Scan, review and filed documents"
     >
       {scan === undefined ? null : (
-        <List.Section title="Scan" subtitle={headline(scan, check ?? null)}>
-          {scan.ok ? (
-            steps.map((step) => stepRow(step, flow, run, reload))
-          ) : (
-            <List.Item
-              title="Scan unavailable"
-              subtitle={scan.message}
-              icon={{ source: Icon.Warning, tintColor: Color.Orange }}
-              actions={silentPanel(reload)}
-            />
-          )}
+        <List.Section title="Next" subtitle={headline(scan, check ?? null)}>
+          {nextRows(scan, flow, run, reload, now)}
         </List.Section>
       )}
+      {scan?.ok ? (
+        <List.Section title="Progress">
+          {steps.map((step) => stepRow(step, flow, reload))}
+        </List.Section>
+      ) : null}
       {decisions.length > 0 ? (
         <List.Section title="Needs your decision">
           {decisions.map((row) => (

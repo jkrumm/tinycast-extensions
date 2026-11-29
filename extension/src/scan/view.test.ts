@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  actionRows,
   checkMode,
   filedRows,
   filedTitle,
@@ -7,6 +8,7 @@ import {
   headline,
   inboxPollMs,
   journey,
+  pendingSummary,
   POLL_INBOX_BUSY_MS,
   POLL_INBOX_IDLE_MS,
   POLL_SCAN_ACTIVE_MS,
@@ -14,6 +16,7 @@ import {
   pollMs,
   resultToast,
   reviewRows,
+  scanningRow,
   sizeText,
   tileStatus,
 } from "./view";
@@ -495,23 +498,49 @@ describe("flowActions", () => {
       id: "submit",
       title: "Submit Scan",
       args: ["scan", "submit"],
+      confirm: "submit",
     });
     expect(actions.main).toEqual([]);
     expect(JSON.stringify(actions)).not.toContain("rm -rf");
   });
 
-  it("asks before a submit while the last Scan More failed", () => {
-    const scan = scanWith({
-      pending: pending([part("feeder", 17)], {
-        needsAttention: true,
-        attention: "x",
-      }),
-      actions: [{ id: "submit", group: "main", command: "x" }],
+  it("asks before every submit, and names the failure when the last Scan More failed", () => {
+    const submit = (attention: boolean) =>
+      scanWith({
+        pending: pending(
+          [part("feeder", 17)],
+          attention ? { needsAttention: true, attention: "x" } : {},
+        ),
+        actions: [{ id: "submit", group: "main", command: "x" }],
+      });
+    expect(flowActions(submit(false)).primary).toMatchObject({
+      id: "submit",
+      confirm: "submit",
+      args: ["scan", "submit"],
     });
-    expect(flowActions(scan).primary).toMatchObject({
+    expect(flowActions(submit(true)).primary).toMatchObject({
       id: "submit",
       confirm: "attention",
       args: ["scan", "submit"],
+    });
+  });
+
+  it("asks before submitting the fronts alone, and keeps the discard confirmation", () => {
+    const scan = scanWith({
+      pending: pending([part("fronts", 9)]),
+      actions: [
+        { id: "submit-fronts", group: "main", command: "x" },
+        { id: "discard", group: "main", command: "x" },
+      ],
+    });
+    const actions = flowActions(scan);
+    expect(actions.primary).toMatchObject({
+      id: "submit-fronts",
+      confirm: "submit",
+    });
+    expect(actions.main[0]).toMatchObject({
+      id: "discard",
+      confirm: "discard",
     });
   });
 
@@ -521,6 +550,127 @@ describe("flowActions", () => {
       newScan: [],
       footer: [],
     });
+  });
+});
+
+describe("actionRows", () => {
+  const rowsOf = (scan: ScanState) =>
+    actionRows(scan).map((row) => [row.action.title, row.subtitle, row.icon]);
+
+  it("offers the three scans in paper's order, without the footer", () => {
+    expect(rowsOf(IDLE)).toEqual([
+      ["Scan Document", "A one-sided stack from the feeder", "scan"],
+      [
+        "Scan Fronts (Double-Sided Stack)",
+        "The fronts of a double-sided stack, the backs follow",
+        "scan",
+      ],
+      ["Scan Flatbed", "One sheet from the glass", "scan"],
+    ]);
+  });
+
+  it("offers submit with the page count, then Scan More and Discard", () => {
+    const scan = scanWith({
+      pending: pending([part("feeder", 3)]),
+      actions: [
+        { id: "submit", group: "main", command: "x" },
+        { id: "scan-more", group: "main", command: "x" },
+        { id: "discard", group: "main", command: "x" },
+        ...FOOTER,
+      ],
+    });
+    expect(rowsOf(scan)).toEqual([
+      ["Submit Scan", "File 3 pages to the inbox", "submit"],
+      [
+        "Scan More (Append Pages)",
+        "Append more sheets to the pending scan",
+        "more",
+      ],
+      ["Discard Scan", "Drop the pending scan", "discard"],
+    ]);
+  });
+
+  it("offers the backs, Scan More, Submit Fronts Only and Discard after the fronts", () => {
+    expect(rowsOf(FIXTURES.frontsPending.scan).map((row) => row[0])).toEqual([
+      "Scan Backs",
+      "Scan More (Append Pages)",
+      "Submit Fronts Only",
+      "Discard Scan",
+    ]);
+  });
+
+  it("offers nothing while a scan runs", () => {
+    expect(actionRows(FIXTURES.scanningFronts.scan)).toEqual([]);
+  });
+
+  it("offers nothing when paper did not answer", () => {
+    expect(actionRows(SILENT.scan)).toEqual([]);
+  });
+
+  it("drops an unknown id and a new-scan id", () => {
+    const scan = scanWith({
+      actions: [
+        { id: "delete-everything", group: "main", command: "rm -rf ~" },
+        { id: "scan-flatbed", group: "new-scan", command: "x" },
+        { id: "scan-document", group: "main", command: "x" },
+      ],
+    });
+    expect(rowsOf(scan).map((row) => row[0])).toEqual(["Scan Document"]);
+  });
+});
+
+describe("pendingSummary", () => {
+  it("counts a single pending part in words", () => {
+    expect(
+      pendingSummary(scanWith({ pending: pending([part("feeder", 3)]) })),
+    ).toBe("3 pages");
+    expect(
+      pendingSummary(scanWith({ pending: pending([part("feeder", 1)]) })),
+    ).toBe("1 page");
+  });
+
+  it("sums a double-sided stack", () => {
+    expect(
+      pendingSummary(
+        scanWith({
+          pending: pending([part("fronts", 9), part("backs", 8)]),
+        }),
+      ),
+    ).toBe("9 fronts + 8 backs = 17 pages");
+  });
+
+  it("is empty when nothing is pending or paper did not answer", () => {
+    expect(pendingSummary(IDLE)).toBe("");
+    expect(pendingSummary(SILENT.scan)).toBe("");
+  });
+});
+
+describe("scanningRow", () => {
+  it("names the running scan with its page and elapsed time", () => {
+    const scan = scanWith({
+      progress: { mode: "fronts", page: 2, startedAt: NOW - 14_000, pid: 1 },
+      actions: FOOTER,
+    });
+    expect(scanningRow(scan, NOW)).toEqual({
+      title: "Scanning fronts",
+      subtitle: "Page 2 · 0:14",
+    });
+  });
+
+  it("names a feeder scan without a page", () => {
+    const scan = scanWith({
+      progress: { mode: "feeder", page: null, startedAt: NOW - 5_000, pid: 1 },
+      actions: FOOTER,
+    });
+    expect(scanningRow(scan, NOW)).toEqual({
+      title: "Scanning sheets",
+      subtitle: "0:05",
+    });
+  });
+
+  it("is null when no scan runs and when paper did not answer", () => {
+    expect(scanningRow(IDLE, NOW)).toBeNull();
+    expect(scanningRow(SILENT.scan, NOW)).toBeNull();
   });
 });
 

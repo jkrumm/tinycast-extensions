@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, ReactNode } from "react";
-import type { ReactTestRenderer } from "react-test-renderer";
+import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import { ActionPanel, List } from "@raycast/api";
 import { assertNoBadSubstrings, renderCommand, waitFor } from "./render";
 import { FIXTURES, SILENT, ScanFixture } from "../scan/fixtures";
@@ -51,108 +51,169 @@ async function mount(fixture: ScanFixture): Promise<ReactTestRenderer> {
 
 const rows = (r: ReactTestRenderer) => r.root.findAllByType(List.Item);
 const sections = (r: ReactTestRenderer) => r.root.findAllByType(List.Section);
-const headlineOf = (r: ReactTestRenderer) =>
-  sections(r)[0]?.props.subtitle as string;
+const sectionOf = (r: ReactTestRenderer, title: string) =>
+  sections(r).find((section) => section.props.title === title);
+const subtitleOf = (r: ReactTestRenderer, title: string) =>
+  sectionOf(r, title)?.props.subtitle as string | undefined;
+const rowsIn = (r: ReactTestRenderer, title: string): ReactTestInstance[] =>
+  sectionOf(r, title)?.findAllByType(List.Item) ?? [];
+const rowIn = (
+  r: ReactTestRenderer,
+  section: string,
+  row: string,
+): ReactTestInstance => {
+  const found = rowsIn(r, section).find((item) => item.props.title === row);
+  if (!found) throw new Error(`no row "${row}" in section "${section}"`);
+  return found;
+};
 const textOf = (items: ReturnType<typeof rows>) =>
   items
     .map((row) => `${row.props.title} ${row.props.subtitle ?? ""}`)
     .join("\n");
 
 describe("scanner view", () => {
-  it("walks the journey of an empty feeder with the next step first", async () => {
+  it("offers the scans under Next and the steps read-only under Progress", async () => {
     const r = await mount(FIXTURES.idle);
-    const items = rows(r);
-    assertNoBadSubstrings(textOf(items), "idle scanner");
+    assertNoBadSubstrings(textOf(rows(r)), "idle scanner");
 
-    expect(headlineOf(r)).toBe("Feeder is empty");
-    expect(items.map((row) => row.props.title)).toEqual([
+    expect(
+      sections(r)
+        .slice(0, 2)
+        .map((s) => s.props.title),
+    ).toEqual(["Next", "Progress"]);
+    expect(subtitleOf(r, "Next")).toBe("Feeder is empty");
+    expect(rowsIn(r, "Next").map((row) => row.props.title)).toEqual([
+      "Scan Document",
+      "Scan Fronts (Double-Sided Stack)",
+      "Scan Flatbed",
+    ]);
+    expect(
+      actionTitles(rowIn(r, "Next", "Scan Document").props.actions),
+    ).toEqual(["Scan Document", "Open Scan Log", "Refresh", "Open in Argo"]);
+
+    expect(rowsIn(r, "Progress").map((row) => row.props.title)).toEqual([
       "Load the paper",
       "Scan",
       "Count the pages, submit",
       "Filing",
     ]);
-    expect(items[0]!.props.subtitle).toBe(
+    expect(rowIn(r, "Progress", "Load the paper").props.subtitle).toBe(
       "Put the stack in the feeder, or one sheet on the glass",
     );
-    expect(actionTitles(items[0]!.props.actions)).toEqual([
-      "Scan Document",
-      "Scan Fronts (Double-Sided Stack)",
-      "Scan Flatbed",
-      "Open Scan Log",
-      "Refresh",
-      "Open in Argo",
-    ]);
   });
 
-  it("shows the running fronts scan with its page and elapsed time", async () => {
-    const r = await mount(FIXTURES.scanningFronts);
-    const items = rows(r);
-    assertNoBadSubstrings(textOf(items), "scanning scanner");
-
-    expect(headlineOf(r)).toBe("Scanning fronts · page 3");
-    expect(items[1]!.props.title).toBe("Scan the fronts");
-    expect(items[1]!.props.subtitle).toMatch(/^Page 3 · \d:\d{2}$/);
-    expect(actionTitles(items[1]!.props.actions)).toEqual([
-      "Open Scan Log",
-      "Refresh",
-      "Open in Argo",
-    ]);
-  });
-
-  it("offers the backs with the fronts' page count after the fronts", async () => {
+  it("gives every step row only the read-only actions", async () => {
     const r = await mount(FIXTURES.frontsPending);
-    const items = rows(r);
-    assertNoBadSubstrings(textOf(items), "fronts scanner");
+    for (const row of rowsIn(r, "Progress")) {
+      expect(actionTitles(row.props.actions)).toEqual([
+        "Refresh",
+        "Open Scan Log",
+        "Open in Argo",
+      ]);
+    }
+  });
 
-    expect(headlineOf(r)).toBe("9 fronts scanned, backs next");
-    expect(items[1]!.props.accessories).toEqual([{ tag: "9 pages" }]);
-    expect(items[2]!.props.title).toBe("Turn the stack, scan the backs");
-    expect(items[2]!.props.subtitle).toBe(
-      "Turn the stack over and put it back in the feeder",
-    );
-    expect(actionTitles(items[0]!.props.actions)).toEqual([
+  it("shows the running scan as the one Next row, with its page and elapsed time", async () => {
+    const r = await mount(FIXTURES.scanningFronts);
+    assertNoBadSubstrings(textOf(rows(r)), "scanning scanner");
+
+    expect(subtitleOf(r, "Next")).toBe("Scanning fronts · page 3");
+    const running = rowsIn(r, "Next");
+    expect(running).toHaveLength(1);
+    expect(running[0]!.props.title).toBe("Scanning fronts");
+    expect(running[0]!.props.subtitle).toMatch(/^Page 3 · \d:\d{2}$/);
+    expect(actionTitles(running[0]!.props.actions)).toEqual([
+      "Open Scan Log",
+      "Refresh",
+      "Open in Argo",
+    ]);
+
+    const step = rowIn(r, "Progress", "Scan the fronts");
+    expect(step.props.subtitle).toMatch(/^Page 3 · \d:\d{2}$/);
+    expect(actionTitles(step.props.actions)).toEqual([
+      "Refresh",
+      "Open Scan Log",
+      "Open in Argo",
+    ]);
+  });
+
+  it("offers the backs, Scan More, Submit Fronts Only and Discard after the fronts", async () => {
+    const r = await mount(FIXTURES.frontsPending);
+    assertNoBadSubstrings(textOf(rows(r)), "fronts scanner");
+
+    expect(subtitleOf(r, "Next")).toBe("9 fronts scanned, backs next");
+    expect(rowsIn(r, "Next").map((row) => row.props.title)).toEqual([
       "Scan Backs",
       "Scan More (Append Pages)",
       "Submit Fronts Only",
       "Discard Scan",
-      "Open Scan Log",
-      "Refresh",
-      "Open in Argo",
     ]);
+    expect(rowIn(r, "Next", "Submit Fronts Only").props.subtitle).toBe(
+      "File the fronts without backs",
+    );
+    expect(actionTitles(rowIn(r, "Next", "Scan Backs").props.actions)[0]).toBe(
+      "Scan Backs",
+    );
+
+    expect(rowIn(r, "Progress", "Scan the fronts").props.accessories).toEqual([
+      { tag: "9 pages" },
+    ]);
+    expect(
+      rowIn(r, "Progress", "Turn the stack, scan the backs").props.subtitle,
+    ).toBe("Turn the stack over and put it back in the feeder");
   });
 
-  it("shows the two parts and the sum to submit", async () => {
+  it("shows the two parts and the sum to submit, and each Next row runs its own action first", async () => {
     const r = await mount(FIXTURES.twoPartsPending);
-    const items = rows(r);
-    expect(items[2]!.props.subtitle).toBe("fronts had 9");
-    expect(items[3]!.props.subtitle).toBe("9 fronts + 8 backs = 17 pages");
-    expect(actionTitles(items[0]!.props.actions).slice(0, 3)).toEqual([
+    assertNoBadSubstrings(textOf(rows(r)), "two parts scanner");
+
+    expect(rowsIn(r, "Next").map((row) => row.props.title)).toEqual([
       "Submit Scan",
       "Scan More (Append Pages)",
       "Discard Scan",
     ]);
+    expect(rowIn(r, "Next", "Submit Scan").props.subtitle).toBe(
+      "File 9 fronts + 8 backs = 17 pages to the inbox",
+    );
+    for (const row of rowsIn(r, "Next")) {
+      expect(actionTitles(row.props.actions)[0]).toBe(row.props.title);
+    }
+
+    expect(
+      rowIn(r, "Progress", "Turn the stack, scan the backs").props.subtitle,
+    ).toBe("fronts had 9");
+    expect(rowIn(r, "Progress", "Count the pages, submit").props.subtitle).toBe(
+      "9 fronts + 8 backs = 17 pages",
+    );
   });
 
   it("fails submit with the attention and offers the new scans under their section", async () => {
     const r = await mount(FIXTURES.attention);
-    const items = rows(r);
-    assertNoBadSubstrings(textOf(items), "attention scanner");
+    assertNoBadSubstrings(textOf(rows(r)), "attention scanner");
 
-    expect(headlineOf(r)).toBe("Last batch failed");
-    expect(items[2]!.props.subtitle).toBe(
-      "Last batch failed: Scan More: the added sheets were blank",
-    );
-    expect(actionTitles(items[0]!.props.actions)).toEqual([
+    expect(subtitleOf(r, "Next")).toBe("Last batch failed");
+    expect(rowsIn(r, "Next").map((row) => row.props.title)).toEqual([
       "Submit Scan",
       "Scan More (Append Pages)",
       "Discard Scan",
-      "Scan Document",
-      "Scan Fronts (Double-Sided Stack)",
-      "Scan Flatbed",
-      "Open Scan Log",
-      "Refresh",
-      "Open in Argo",
     ]);
+    expect(rowIn(r, "Next", "Submit Scan").props.subtitle).toBe(
+      "File 17 pages to the inbox",
+    );
+    expect(actionTitles(rowIn(r, "Next", "Submit Scan").props.actions)).toEqual(
+      [
+        "Submit Scan",
+        "Scan Document",
+        "Scan Fronts (Double-Sided Stack)",
+        "Scan Flatbed",
+        "Open Scan Log",
+        "Refresh",
+        "Open in Argo",
+      ],
+    );
+    expect(rowIn(r, "Progress", "Count the pages, submit").props.subtitle).toBe(
+      "Last batch failed: Scan More: the added sheets were blank",
+    );
   });
 
   it("lists the review decisions, the waiting files and the filed documents", async () => {
@@ -161,7 +222,7 @@ describe("scanner view", () => {
     assertNoBadSubstrings(textOf(items), "review scanner");
 
     const titles = sections(r).map((section) => String(section.props.title));
-    expect(titles[0]).toBe("Scan");
+    expect(titles.slice(0, 2)).toEqual(["Next", "Progress"]);
     expect(titles).toContain("Needs your decision");
     expect(titles).toContain("Waiting in the inbox");
     expect(
@@ -170,14 +231,15 @@ describe("scanner view", () => {
       ),
     ).toBe(true);
 
-    const review = items.find(
-      (row) => row.props.title === "scan-2026-01-03-090000.pdf",
+    const review = rowIn(
+      r,
+      "Needs your decision",
+      "scan-2026-01-03-090000.pdf",
     );
-    expect(review).toBeDefined();
-    expect(review!.props.accessories).toEqual([
+    expect(review.props.accessories).toEqual([
       { tag: "5 documents: 1-8, 9, 10-11, 12-13, 14" },
     ]);
-    expect(actionTitles(review!.props.actions)).toEqual([
+    expect(actionTitles(review.props.actions)).toEqual([
       "File as Proposed (5 Documents)",
       "File as One Document",
       "Decide in Argo",
@@ -187,13 +249,15 @@ describe("scanner view", () => {
       items.some((row) => String(row.props.title).endsWith("-hinten.pdf")),
     ).toBe(false);
 
-    expect(items[3]!.props.subtitle).toBe(
+    expect(rowIn(r, "Progress", "Filing").props.subtitle).toBe(
       "1 file in the inbox, the pipeline runs every 5 minutes",
     );
-    const waiting = items.find(
-      (row) => row.props.title === "scan-2026-01-02-101500.pdf",
+    const waiting = rowIn(
+      r,
+      "Waiting in the inbox",
+      "scan-2026-01-02-101500.pdf",
     );
-    expect(waiting!.props.accessories).toEqual([{ text: "2.3 MB" }]);
+    expect(waiting.props.accessories).toEqual([{ text: "2.3 MB" }]);
 
     const filed = items.find(
       (row) => row.props.title === "Example Insurance policy 2026",
@@ -207,13 +271,13 @@ describe("scanner view", () => {
     const items = rows(r);
     assertNoBadSubstrings(textOf(items), "silent scanner");
 
-    const scan = items.find((row) => row.props.title === "Scan unavailable");
-    expect(scan).toBeDefined();
-    expect(scan!.props.subtitle).toBe("paper did not answer");
-    expect(actionTitles(scan!.props.actions)).toEqual([
+    const scan = rowIn(r, "Next", "Scan unavailable");
+    expect(scan.props.subtitle).toBe("paper did not answer");
+    expect(actionTitles(scan.props.actions)).toEqual([
       "Refresh",
       "Open in Argo",
     ]);
+    expect(sectionOf(r, "Progress")).toBeUndefined();
     expect(items.some((row) => row.props.title === "Load the paper")).toBe(
       false,
     );

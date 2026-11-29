@@ -31,7 +31,7 @@ export interface ViewAction {
   id: string;
   title: string;
   args: string[];
-  confirm?: "discard" | "attention";
+  confirm?: "discard" | "attention" | "submit";
 }
 
 // Ids paper may offer, each with the one call the view makes for it.
@@ -107,13 +107,28 @@ function progressText(progress: ScanProgress, nowMs: number): string {
   return words.length > 0 ? words.join(" · ") : "Scanning";
 }
 
-function countText(parts: ScanPart[]): string {
+// "3 pages", or "9 fronts + 8 backs = 17 pages" for a double-sided stack.
+function pageCountText(parts: ScanPart[]): string {
   const total = plural(pagesOf(parts), "page", "pages");
   const [first, second] = parts;
   if (parts.length === 2 && first && second) {
     return `${first.pages} fronts + ${second.pages} backs = ${total}`;
   }
-  return `${total}: count the sheets, then Submit Scan`;
+  return total;
+}
+
+function countText(parts: ScanPart[]): string {
+  const count = pageCountText(parts);
+  return parts.length === 2
+    ? count
+    : `${count}: count the sheets, then Submit Scan`;
+}
+
+// The pending scan's page count for the Submit confirmation; "" when none.
+export function pendingSummary(scan: ScanState): string {
+  if (!scan.ok) return "";
+  const parts = scan.pending?.parts ?? [];
+  return parts.length === 0 ? "" : pageCountText(parts);
 }
 
 // A running scan belongs to the backs: a backs scan, or a Scan More while both
@@ -323,14 +338,18 @@ const MODE_WORD = new Map<string, string>([
   ["more", "more sheets"],
 ]);
 
+const scanningHead = (progress: ScanProgress): string => {
+  const word = MODE_WORD.get(progress.mode) ?? progress.mode;
+  return word ? `Scanning ${word}` : "Scanning";
+};
+
 // The one line under the section title.
 export function headline(scan: ScanState, check: ScanCheck | null): string {
   if (!scan.ok) return scan.message;
   const progress = scan.progress;
   if (isScanning(scan)) {
     if (!progress) return "Scanning";
-    const word = MODE_WORD.get(progress.mode) ?? progress.mode;
-    const head = word ? `Scanning ${word}` : "Scanning";
+    const head = scanningHead(progress);
     return progress.page === null ? head : `${head} · page ${progress.page}`;
   }
   const parts = scan.pending?.parts ?? [];
@@ -344,6 +363,20 @@ export function headline(scan: ScanState, check: ScanCheck | null): string {
     return "Feeder is empty";
   if (check && !check.ok) return check.message;
   return "Ready";
+}
+
+// The row shown while a scan runs: the headline's wording without the page.
+export function scanningRow(
+  scan: ScanState,
+  nowMs: number,
+): { title: string; subtitle: string } | null {
+  if (!scan.ok || !isScanning(scan)) return null;
+  const progress = scan.progress;
+  if (!progress) return { title: "Scanning", subtitle: "" };
+  return {
+    title: scanningHead(progress),
+    subtitle: progressText(progress, nowMs),
+  };
 }
 
 // The hub tile: at most 18 characters.
@@ -388,7 +421,11 @@ function viewAction(id: string, attention: boolean): ViewAction | null {
   const entry = ALLOWED.get(id);
   if (!entry) return null;
   const submits = id === "submit" || id === "submit-fronts";
-  const confirm = submits && attention ? "attention" : entry.confirm;
+  const confirm = submits
+    ? attention
+      ? "attention"
+      : "submit"
+    : entry.confirm;
   return {
     id,
     title: entry.title,
@@ -398,7 +435,8 @@ function viewAction(id: string, attention: boolean): ViewAction | null {
 }
 
 // The actions paper allows, by group. An id outside the allowlist is dropped.
-// Submit asks first when the last Scan More failed (the view passes --force).
+// Every submit asks first, with the page count; after a failed Scan More the
+// question names the failure and the view passes --force.
 export function flowActions(scan: ScanState): FlowActions {
   if (!scan.ok) return { main: [], newScan: [], footer: [] };
   const attention = scan.pending?.needsAttention === true;
@@ -415,6 +453,69 @@ export function flowActions(scan: ScanState): FlowActions {
     newScan: byGroup("new-scan"),
     footer: byGroup("footer"),
   };
+}
+
+export interface ActionRow {
+  action: ViewAction;
+  subtitle: string;
+  icon: "scan" | "more" | "submit" | "discard";
+}
+
+// What each main action says on its row. An id without an entry gets no row.
+const ROW_TEXT = new Map<
+  string,
+  { icon: ActionRow["icon"]; subtitle: (summary: string) => string }
+>([
+  [
+    "scan-document",
+    { icon: "scan", subtitle: () => "A one-sided stack from the feeder" },
+  ],
+  [
+    "scan-fronts",
+    {
+      icon: "scan",
+      subtitle: () => "The fronts of a double-sided stack, the backs follow",
+    },
+  ],
+  [
+    "scan-flatbed",
+    { icon: "scan", subtitle: () => "One sheet from the glass" },
+  ],
+  [
+    "scan-backs",
+    { icon: "scan", subtitle: () => "The turned stack from the feeder" },
+  ],
+  [
+    "scan-more",
+    {
+      icon: "more",
+      subtitle: () => "Append more sheets to the pending scan",
+    },
+  ],
+  [
+    "submit",
+    { icon: "submit", subtitle: (summary) => `File ${summary} to the inbox` },
+  ],
+  [
+    "submit-fronts",
+    { icon: "submit", subtitle: () => "File the fronts without backs" },
+  ],
+  ["discard", { icon: "discard", subtitle: () => "Drop the pending scan" }],
+]);
+
+// The main actions as rows, the primary first. Nothing while a scan runs or
+// when paper did not answer: the running row stands for the scan instead.
+export function actionRows(scan: ScanState): ActionRow[] {
+  if (!scan.ok || isScanning(scan)) return [];
+  const summary = pendingSummary(scan);
+  const flow = flowActions(scan);
+  return [flow.primary, ...flow.main].flatMap((action) => {
+    if (!action) return [];
+    const text = ROW_TEXT.get(action.id);
+    return text
+      ? [{ action, subtitle: text.subtitle(summary), icon: text.icon }]
+      : [];
+  });
 }
 
 // The argument of a decision is a file name paper prints; a name that could
