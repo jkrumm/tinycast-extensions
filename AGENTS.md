@@ -21,7 +21,7 @@ docs and, for render-size/layout facts, directly against Tinycast's
 
 ```
 extension/
-  package.json          ← manifest: name "jkrumm", 54 commands, 9 preferences
+  package.json          ← manifest: name "jkrumm", 48 commands, 9 preferences
   src/
     my-tasks.tsx         command — TickTick task list
     quick-add.tsx        command — TickTick quick add
@@ -42,7 +42,7 @@ extension/
     spotify-<name>.tsx      7 no-view commands (play-pause, next, previous, louder, quieter, play-on-mine, play-on-macbook) — one-liners over `spotify/command.ts`, HUD shows the resulting track + volume
     walkingpad.tsx          command — WalkingPad Detail: state, speed, the walk in progress and today's totals in one table; start/stop, faster/slower, speed presets (⌘1–5); polls every 3 s while open; LocalStorage stale-while-revalidate
     walkingpad-<name>.tsx   8 no-view commands (toggle, faster, slower, speed-3-0 … speed-5-0) — one-liners over `walkingpad/command.ts`, HUD shows the result. **No global hotkeys**: the WalkingPad Mac app owns Hyper+W and the speed hotkeys, a second binding would fire twice
-    scan.tsx, scan-fronts.tsx, scan-backs.tsx, scan-flatbed.tsx, scan-more.tsx, scan-submit.tsx, scan-discard.tsx  7 no-view commands (Scan Document / Fronts / Backs / Flatbed / More / Submit Scan / Discard Scan) — one-liners over `paper/command.ts`: `paper scan start --mode …`, `scan submit`, `scan discard`; HUD = paper's message
+    scanner.tsx             command — Scan: a List over `paper scan status`, `scan check` (only when a scan is offered) and `inbox list`: the journey as steps (load, scan, turn, submit, filing), paper's allowed actions (Enter = the next one), Needs your decision (File as Proposed / One Document), Waiting, Recently filed; polls 2 s while scanning, else 5 s; toasts each new result
     documents.tsx           no-view command — opens Argo's Documents page in the browser (`lib/argo.ts` `documentsUrl`)
     printer.tsx             command — Printer List over `paper print status`: the state and toner (a warning tag when low), the jobs (Cancel Job, ⌘⌫ Cancel All Jobs with confirmAlert), Print Selected Finder File (two-sided, one-sided); polls every 3 s while a job is active, else 15 s
     print-selection.tsx, print-selection-simplex.tsx, print-cancel.tsx  3 no-view commands (Print Selected File two-sided / one-sided, Cancel Print Jobs) — one-liners over `paper/command.ts`; HUD = paper's message
@@ -106,7 +106,8 @@ extension/
     spotify/              feature code: run (`home audio …` through home/run's spawn + osascript for the MacBook's Spotify + LocalStorage `spotify-state`, the impure bit), parse (pure: defensive `home audio` JSON, volume args, HUD line, Detail markdown), actions (no-view core: action → args, run + one HUD line, injected ports), command (binds to showHUD), types.
                            Play on MacBook = `home audio release`, then `tell application "Spotify" to play`: UNVERIFIED that the desktop app resumes locally; macOS may ask once for Automation permission for Spotify
     walkingpad/           feature code: client (pure: the host's HTTP API behind an injected `Transport`, `WalkingPadError`, `describeError`), config (pure with an injected `Exec`: host URL + token + start speed from the WalkingPad Mac app's own storage), parse (pure: defensive /status JSON, belt phase, speed grid, text), actions (no-view core: fresh /status, one decision, at most one call, one HUD line), run (the impure bit: execFile + fetch transport + LocalStorage `walkingpad-status`), command (binds to showHUD), fixtures (golden responses copied from walkingpad-mac `contracts/fixtures`), types
-    paper/                feature code for the scan and print commands: run (spawns `~/.local/bin/paper`, the only impure bit), result (pure: paper's one JSON line → `{ok, message}`), actions (no-view core: a command → a paper verb, injected `RunPaper`), command (binds the no-view commands to showHUD)
+    paper/                feature code for the print and scan commands: run (spawns `~/.local/bin/paper`, the only impure bit), result (pure: paper's one JSON line → `{ok, message}`), actions (a command or a view action → a paper verb, injected `RunPaper`), command (binds the print no-view commands to showHUD)
+    scan/                 the Scan view: parse (pure, defensive: paper's scan status/check and inbox list), view (pure: journey, headline, the action allowlist, decisions, poll rhythm, toast, hub tile), view-run (the impure paper calls), fixtures (synthetic states)
     print/                the Printer view: parse (pure: `paper print status` → `PrinterView`), view (pure: words, poll rhythm, hub tile), view-run (the impure paper calls), finder (getSelectedFinderItems as paths)
     apple-llm/            feature code: run (spawns the helper, the only impure bit), parse (pure)
     lib/                  shared: argo.ts (fetch client), secrets.ts (Keychain/1Password chain), notify.ts (osascript notification, van),
@@ -605,9 +606,9 @@ The
   `/stop`, `/speed` or `/pref/*` from a test or a proof** — a person stands on the belt;
   tests use a fake `PadClient`/`Transport`, a proof is `GET /status` only.
 
-- **Scan and print** — the commands are thin callers of `~/.local/bin/paper` (the pattern of `home/run.ts`: `paper/run.ts` spawns it, `paper/result.ts` reads its one JSON line, `paper/actions.ts` maps a command to a verb); the HUD shows paper's own `message`. The scanner, the CUPS queue, the inbox, the document index and their state live in the paper repo (`~/SourceRoot/paper`, `paper schema`): its AGENTS.md owns the eSCL protocol, the pending scan, the blank guard, the print options and the Safety rules for them.
+- **Scan and print** — `~/.local/bin/paper` is the one call (`paper/run.ts` spawns it, `paper/result.ts` reads its one JSON line, `paper/actions.ts` maps a verb). The **Scan** view polls `paper scan status`, runs `scan check` for the mode of the first scan the flow offers, and reads `inbox list`; `scan/view.ts` words the steps and keeps an id allowlist: an id paper does not offer is dropped, and paper's `command` strings are never executed. A new `lastResult` toasts once; the view's own action toasts its own result. Print commands are one-liners whose HUD shows paper's `message`. The scanner, the CUPS queue, the inbox, the document index and their state live in the paper repo (`~/SourceRoot/paper`, `paper schema`): its AGENTS.md owns the eSCL protocol, the pending scan, the blank guard, the print options and the Safety rules for them.
   The Printer view is a list over `paper print status` (`print/parse.ts` reads it defensively, `print/view.ts` has the words and poll rhythm). **Documents** opens Argo's Documents page (`<baseUrl without /api>/documents`). Which scanner, queue, inbox and brain paths apply is paper's config (`~/.config/paper/config.json`); the extension has no scan or print preference.
-  **Tests never scan or print.** The unit and e2e suites mock `paper/run` (`runPaper`); a real `paper scan start` or `paper print` from a test or an unattended script is out of bounds.
+  **Tests never scan or print.** The unit and e2e suites mock `paper/run` (`runPaper`) and `scan/view-run`; a real `paper scan start`, `submit`, `discard`, `inbox decide` or `paper print` from a test or an unattended script is out of bounds.
 
 - **Apple on-device model** — `extension/helpers/apple-llm/main.swift` (built
   by `make helper` into the gitignored `assets/apple-llm`, `--selftest` in

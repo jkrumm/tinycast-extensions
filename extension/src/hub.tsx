@@ -34,6 +34,8 @@ import { tileStatus as walkingPadTileStatus } from "./walkingpad/parse";
 import { readCached as readWalkingPad } from "./walkingpad/run";
 import { loadPrinter } from "./print/view-run";
 import { tileStatus as printerTileStatus } from "./print/view";
+import { loadScan } from "./scan/view-run";
+import { tileStatus as scanTileStatus } from "./scan/view";
 import { RAYCAST_COLOR, RaycastColor, tile, toDataUri } from "./lib/svg";
 
 interface TileConfig {
@@ -121,6 +123,13 @@ const TILES: TileConfig[] = [
     glyph: "W",
     name: "WalkingPad",
     color: RAYCAST_COLOR.orange,
+  },
+  {
+    command: "scanner",
+    icon: "scan",
+    glyph: "S",
+    name: "Scan",
+    color: RAYCAST_COLOR.purple,
   },
   {
     command: "documents",
@@ -242,6 +251,11 @@ async function walkingPadStatus(): Promise<TileData> {
   };
 }
 
+// The scan state from `paper scan status` (no scan, no check).
+async function scanStatus(): Promise<TileData> {
+  return { status: scanTileStatus(await loadScan()) };
+}
+
 // The printer state from `paper print status` (no print job).
 async function printerStatus(): Promise<TileData> {
   return { status: printerTileStatus(await loadPrinter()) };
@@ -259,6 +273,7 @@ const STATUS_LOADERS: Record<string, () => Promise<TileData>> = {
   home: homeStatus,
   spotify: spotifyStatus,
   walkingpad: walkingPadStatus,
+  scanner: scanStatus,
   documents: async () => ({ status: "" }),
   printer: printerStatus,
 };

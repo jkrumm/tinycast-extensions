@@ -41,6 +41,12 @@ vi.mock("../print/view-run", () => ({
     Promise.resolve({ ok: false, message: "No printer in this environment" }),
 }));
 
+// The scan tile must never reach the real paper from a test.
+vi.mock("../scan/view-run", () => ({
+  loadScan: () =>
+    Promise.resolve({ ok: false, message: "No scanner in this environment" }),
+}));
+
 vi.mock("../shortcuts/load", () => ({
   loadHotkeyCount: (): Promise<number> => Promise.resolve(16),
 }));
@@ -54,10 +60,10 @@ describe("hub command", () => {
 
   it("renders one tile per command and shows Offline for a failing loader", async () => {
     const renderer = await renderCommand(<Hub />);
-    await waitFor(() => renderer.root.findAllByType(Grid.Item).length === 13);
+    await waitFor(() => renderer.root.findAllByType(Grid.Item).length === 14);
 
     const tiles = renderer.root.findAllByType(Grid.Item);
-    expect(tiles).toHaveLength(13);
+    expect(tiles).toHaveLength(14);
     // Every tile's content is a data: URI SVG — as long as it doesn't throw
     // building that, the harness has already done its job; netgear/battery
     // fail on purpose here and should still produce a valid tile.

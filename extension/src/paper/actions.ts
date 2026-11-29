@@ -26,8 +26,16 @@ const run = async (
 export const scanStart = (mode: ScanMode, runPaper: RunPaper) =>
   run(runPaper, ["scan", "start", "--mode", mode], SCAN_TIMEOUT_MS);
 
-export const scanSubmit = (runPaper: RunPaper) =>
-  run(runPaper, ["scan", "submit"], SCAN_TIMEOUT_MS);
+// `force` files a pending scan whose last Scan More failed (paper asks first).
+export const scanSubmit = (
+  runPaper: RunPaper,
+  options: { force?: boolean } = {},
+) =>
+  run(
+    runPaper,
+    ["scan", "submit", ...(options.force ? ["--force"] : [])],
+    SCAN_TIMEOUT_MS,
+  );
 
 export const scanDiscard = (runPaper: RunPaper) =>
   run(runPaper, ["scan", "discard"], SCAN_TIMEOUT_MS);

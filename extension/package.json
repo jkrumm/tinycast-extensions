@@ -510,11 +510,11 @@
       "icon": "walkingpad.png"
     },
     {
-      "name": "scan",
-      "title": "Scan Document",
+      "name": "scanner",
+      "title": "Scan",
       "subtitle": "Scanner",
-      "description": "Scan the sheets in the feeder into one PDF in the scan inbox",
-      "mode": "no-view",
+      "description": "The scan flow as steps (load the paper, scan, turn the stack, submit, filing) with the next allowed actions, the review and the inbox",
+      "mode": "view",
       "keywords": [
         "scan",
         "scanner",
@@ -523,103 +523,6 @@
         "pdf",
         "feeder",
         "einzug"
-      ],
-      "icon": "scan.png"
-    },
-    {
-      "name": "scan-fronts",
-      "title": "Scan Fronts",
-      "subtitle": "Scanner",
-      "description": "Scan the fronts of a double-sided stack from the feeder (scan the backs next)",
-      "mode": "no-view",
-      "keywords": [
-        "scan",
-        "scanner",
-        "fronts",
-        "vorne",
-        "duplex",
-        "pdf"
-      ],
-      "icon": "scan.png"
-    },
-    {
-      "name": "scan-backs",
-      "title": "Scan Backs",
-      "subtitle": "Scanner",
-      "description": "Scan the backs of the stack scanned just before, as the matching PDF",
-      "mode": "no-view",
-      "keywords": [
-        "scan",
-        "scanner",
-        "backs",
-        "hinten",
-        "duplex",
-        "pdf"
-      ],
-      "icon": "scan.png"
-    },
-    {
-      "name": "scan-flatbed",
-      "title": "Scan Flatbed",
-      "subtitle": "Scanner",
-      "description": "Scan one sheet from the flatbed glass into a PDF in the scan inbox",
-      "mode": "no-view",
-      "keywords": [
-        "scan",
-        "scanner",
-        "flatbed",
-        "glass",
-        "platen",
-        "pdf"
-      ],
-      "icon": "scan.png"
-    },
-    {
-      "name": "scan-more",
-      "title": "Scan More",
-      "subtitle": "Scanner",
-      "description": "Scan more sheets from the feeder and append them to the last scan",
-      "mode": "no-view",
-      "keywords": [
-        "scan",
-        "scanner",
-        "more",
-        "append",
-        "weiter",
-        "fortsetzen"
-      ],
-      "icon": "scan.png"
-    },
-    {
-      "name": "scan-submit",
-      "title": "Submit Scan",
-      "subtitle": "Scanner",
-      "description": "File the pending scan into the scan inbox",
-      "mode": "no-view",
-      "keywords": [
-        "scan",
-        "scanner",
-        "submit",
-        "file",
-        "ablegen",
-        "senden"
-      ],
-      "icon": "scan.png"
-    },
-    {
-      "name": "scan-discard",
-      "title": "Discard Scan",
-      "subtitle": "Scanner",
-      "description": "Drop the pending scan instead of filing it",
-      "mode": "no-view",
-      "keywords": [
-        "scan",
-        "scanner",
-        "discard",
-        "drop",
-        "delete",
-        "verwerfen",
-        "löschen"
       ],
       "icon": "scan.png"
     },

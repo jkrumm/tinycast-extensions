@@ -39,6 +39,12 @@ describe("scan commands", () => {
     ]);
   });
 
+  it("submit with force asks paper to file past a failed Scan More", async () => {
+    const { run, calls } = fake(answer("Filed: 3 pages"));
+    await scanSubmit(run, { force: true });
+    expect(calls).toEqual([["scan", "submit", "--force"]]);
+  });
+
   it("show a refusal as it is", async () => {
     const { run } = fake(answer("Scanner busy", false));
     expect(await scanStart("feeder", run)).toEqual({

@@ -16,13 +16,6 @@ vi.mock("../paper/run", () => ({
   },
 }));
 
-import Scan from "../scan";
-import ScanFronts from "../scan-fronts";
-import ScanBacks from "../scan-backs";
-import ScanFlatbed from "../scan-flatbed";
-import ScanMore from "../scan-more";
-import ScanSubmit from "../scan-submit";
-import ScanDiscard from "../scan-discard";
 import PrintSelection from "../print-selection";
 import PrintSelectionSimplex from "../print-selection-simplex";
 import PrintCancel from "../print-cancel";
@@ -32,7 +25,7 @@ const say = (message: string, ok = true) => {
   paper.answer = JSON.stringify({ ok, message });
 };
 
-describe("scan and print commands", () => {
+describe("print and documents commands", () => {
   beforeEach(() => {
     paper.calls = [];
     paper.answer = "";
@@ -40,40 +33,12 @@ describe("scan and print commands", () => {
     __openedTargets.length = 0;
   });
 
-  it.each([
-    ["Scan Document", Scan, "feeder"],
-    ["Scan Fronts", ScanFronts, "fronts"],
-    ["Scan Backs", ScanBacks, "backs"],
-    ["Scan Flatbed", ScanFlatbed, "flatbed"],
-    ["Scan More", ScanMore, "more"],
-  ])(
-    "%s starts a %s scan and shows paper's message",
-    async (_n, command, mode) => {
-      say("Scanning: 3 sheets");
-      await command();
-      expect(paper.calls).toEqual([["scan", "start", "--mode", mode]]);
-      expect(__hudMessages).toEqual(["Scanning: 3 sheets"]);
-    },
-  );
-
-  it("Scan Submit and Scan Discard show paper's message", async () => {
-    say("Filed: 3 pages");
-    await ScanSubmit();
-    say("Discarded", true);
-    await ScanDiscard();
-    expect(paper.calls).toEqual([
-      ["scan", "submit"],
-      ["scan", "discard"],
-    ]);
-    expect(__hudMessages).toEqual(["Filed: 3 pages", "Discarded"]);
-  });
-
-  it("shows a refusal and a silent paper as the HUD", async () => {
-    say("Feeder is empty", false);
-    await Scan();
+  it("a refused or silent paper shows as the HUD", async () => {
+    say("Printer stopped", false);
+    await PrintCancel();
     paper.answer = "";
-    await ScanSubmit();
-    expect(__hudMessages).toEqual(["Feeder is empty", "paper did not answer"]);
+    await PrintCancel();
+    expect(__hudMessages).toEqual(["Printer stopped", "paper did not answer"]);
   });
 
   it("Cancel Print Jobs cancels all jobs through paper", async () => {

@@ -116,20 +116,8 @@ declare namespace Preferences {
   export type WalkingpadSpeed45 = ExtensionPreferences & {}
   /** Preferences accessible in the `walkingpad-speed-5-0` command */
   export type WalkingpadSpeed50 = ExtensionPreferences & {}
-  /** Preferences accessible in the `scan` command */
-  export type Scan = ExtensionPreferences & {}
-  /** Preferences accessible in the `scan-fronts` command */
-  export type ScanFronts = ExtensionPreferences & {}
-  /** Preferences accessible in the `scan-backs` command */
-  export type ScanBacks = ExtensionPreferences & {}
-  /** Preferences accessible in the `scan-flatbed` command */
-  export type ScanFlatbed = ExtensionPreferences & {}
-  /** Preferences accessible in the `scan-more` command */
-  export type ScanMore = ExtensionPreferences & {}
-  /** Preferences accessible in the `scan-submit` command */
-  export type ScanSubmit = ExtensionPreferences & {}
-  /** Preferences accessible in the `scan-discard` command */
-  export type ScanDiscard = ExtensionPreferences & {}
+  /** Preferences accessible in the `scanner` command */
+  export type Scanner = ExtensionPreferences & {}
   /** Preferences accessible in the `documents` command */
   export type Documents = ExtensionPreferences & {}
   /** Preferences accessible in the `printer` command */
@@ -227,20 +215,8 @@ declare namespace Arguments {
   export type WalkingpadSpeed45 = {}
   /** Arguments passed to the `walkingpad-speed-5-0` command */
   export type WalkingpadSpeed50 = {}
-  /** Arguments passed to the `scan` command */
-  export type Scan = {}
-  /** Arguments passed to the `scan-fronts` command */
-  export type ScanFronts = {}
-  /** Arguments passed to the `scan-backs` command */
-  export type ScanBacks = {}
-  /** Arguments passed to the `scan-flatbed` command */
-  export type ScanFlatbed = {}
-  /** Arguments passed to the `scan-more` command */
-  export type ScanMore = {}
-  /** Arguments passed to the `scan-submit` command */
-  export type ScanSubmit = {}
-  /** Arguments passed to the `scan-discard` command */
-  export type ScanDiscard = {}
+  /** Arguments passed to the `scanner` command */
+  export type Scanner = {}
   /** Arguments passed to the `documents` command */
   export type Documents = {}
   /** Arguments passed to the `printer` command */
