@@ -7,7 +7,7 @@ import { PATH } from "../usage/local";
 import { parseStatus, RunnerReading } from "./parse";
 
 const BIN = `${homedir()}/.local/bin/runner-mode`;
-// Below the 15 s refresh interval, which is also when Tinycast kills the run.
+// A hung run ends inside the 15 s refresh interval.
 const TIMEOUT_MS = 12_000;
 
 // Port: stdout on exit 0; rejects with the CLI's stderr or the spawn error.
