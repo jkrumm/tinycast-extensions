@@ -49,6 +49,7 @@ export {
   batteryGlyph,
   heroColumns,
   heroRows,
+  menuBarDot,
   menuBarRing,
   ring,
   ringGaugeRow,

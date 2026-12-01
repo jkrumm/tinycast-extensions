@@ -21,7 +21,7 @@ docs and, for render-size/layout facts, directly against Tinycast's
 
 ```
 extension/
-  package.json          ← manifest: name "jkrumm", 48 commands, 9 preferences
+  package.json          ← manifest: name "jkrumm", 49 commands, 9 preferences
   src/
     my-tasks.tsx         command — TickTick task list
     quick-add.tsx        command — TickTick quick add
@@ -34,6 +34,7 @@ extension/
     van-power.tsx           command — Van Power: Ective battery + Victron solar over BLE, 72 h charts
     shortcuts.tsx           command — List of every global hotkey, launcher alias and favorite (Enter launches it), read live from Tinycast's defaults
     home.tsx                command — Apple Home: Status (climate, Nami toggle, someone home) + Lights (`home device-map`: Enter toggles, brightness 25/50/75/100 % submenu) + scenes (type a name, Enter triggers) + Needs attention (unreachable, low battery), LocalStorage stale-while-revalidate
+    runner-menu-bar.tsx     command — Runner menu bar (15s): icon only (filled = the MacBook serves software-factory steps, orange = blocked or unreadable, empty ring = off), reasons, slots, factory last seen, On / Auto / Off, This network is home; spawns `~/.local/bin/runner-mode` (dotfiles; status schema 2 in its docs/macbook.md § Runner mode; `runner/`: run (the spawn), parse + menu pure)
     home-menu-bar.tsx       command — Home menu bar (5m): `21.9° 42%` title, climate + hints, Nami toggle, scenes, Open Home
     home-climate.tsx        command — Home Climate History Detail: status panel (inside temp + humidity, outside), metrics grid (24 h ranges, absolute humidity, airing helps, Nami, presence), temperature + humidity charts; ranges 24 h / 48 h / 7 d / 30 d (⌘1–4, default 48 h); pushed from the Home list (⇧⌘Y), launched from the menu bar
     scene-<name>.tsx        9 no-view commands (arbeit, aus, bett-dunkel, bett-hell, chill, gute-nacht, guten-morgen, hell, tv) — one-liners over `home/scene-command.ts`, so the launcher runs a scene by its name
@@ -1102,7 +1103,7 @@ panel-vs-cards-vs-table rule.
 
 ## Menu-bar commands
 
-`ticktick-menu-bar`, `claude-usage-menu-bar` and `home-menu-bar` need Tinycast's native
+`ticktick-menu-bar`, `claude-usage-menu-bar`, `home-menu-bar` and `runner-menu-bar` need Tinycast's native
 menu-bar rendering (`NSStatusItem`), which landed in `0.11.4-beta.100`
 (PR #963) and ships in stable 0.12.x (the JS shims alone, as in 0.11.3, show nothing). `claude-usage-menu-bar` uses `lib/svg.ts`'s
 `menuBarRing()` for a live, no-text ring icon (18×18pt, nothing reads at

@@ -14,6 +14,7 @@ speed. MacBook-only.
 | TickTick | menu-bar | Overdue + today count |
 | Claude Usage | view | Quota rings + spend charts, detail |
 | Claude Usage | menu-bar, 5m | Quota + spend summary |
+| Runner | menu-bar, 15s | Whether this Mac serves software-factory test steps, with the On / Auto / Off mode |
 | Netgear Nighthawk | view | MR2100 status, connected devices, SMS, connection/SIM/reboot actions |
 | Battery | view | Charge, health, charge-limit control |
 | Speed Test | view | networkQuality download/upload, latency, data used, history |

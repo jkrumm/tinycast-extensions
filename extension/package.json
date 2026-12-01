@@ -366,6 +366,21 @@
       "icon": "spotify.png"
     },
     {
+      "name": "runner-menu-bar",
+      "title": "Runner",
+      "subtitle": "Software factory",
+      "description": "Whether this MacBook serves software-factory test steps (filled, orange when blocked, empty when off) and its On, Auto, Off mode",
+      "mode": "menu-bar",
+      "interval": "15s",
+      "keywords": [
+        "runner",
+        "factory",
+        "tests",
+        "ci"
+      ],
+      "icon": "runner.png"
+    },
+    {
       "name": "hub",
       "title": "Dashboard",
       "description": "One-glance grid over every command",

@@ -96,6 +96,8 @@ declare namespace Preferences {
   export type SpotifyPlayOnMine = ExtensionPreferences & {}
   /** Preferences accessible in the `spotify-play-on-macbook` command */
   export type SpotifyPlayOnMacbook = ExtensionPreferences & {}
+  /** Preferences accessible in the `runner-menu-bar` command */
+  export type RunnerMenuBar = ExtensionPreferences & {}
   /** Preferences accessible in the `hub` command */
   export type Hub = ExtensionPreferences & {}
   /** Preferences accessible in the `walkingpad` command */
@@ -195,6 +197,8 @@ declare namespace Arguments {
   export type SpotifyPlayOnMine = {}
   /** Arguments passed to the `spotify-play-on-macbook` command */
   export type SpotifyPlayOnMacbook = {}
+  /** Arguments passed to the `runner-menu-bar` command */
+  export type RunnerMenuBar = {}
   /** Arguments passed to the `hub` command */
   export type Hub = {}
   /** Arguments passed to the `walkingpad` command */

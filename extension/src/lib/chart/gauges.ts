@@ -169,6 +169,23 @@ export function menuBarRing(spec: MenuBarRingSpec): string {
   );
 }
 
+// A bare status dot for the same 18×18pt glyph: filled, or an empty ring.
+export function menuBarDot(spec: {
+  filled: boolean;
+  color?: RaycastColor; // defaults to the primary text colour
+}): string {
+  const size = 64;
+  const color = spec.color ?? THEME.color.text;
+  const paint = spec.filled
+    ? `r="22" fill="${color}"`
+    : `r="19" fill="none" stroke="${color}" stroke-width="6"`;
+  return svgDocument(
+    size,
+    size,
+    `<circle cx="${size / 2}" cy="${size / 2}" ${paint} />`,
+  );
+}
+
 // ─── Threshold-coloured battery glyph ──────────────────────────────────────
 
 export interface BatteryGlyphSpec {
