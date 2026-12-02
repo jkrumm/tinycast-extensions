@@ -56,9 +56,10 @@ deploy: build ## Build and copy straight into Tinycast's installed extension
 # The commit the installed extension was built from; `make version` reads it.
 DEPLOYED_SHA := $(HOME)/.local/state/tinycast-extensions/deployed-sha
 
-version: ## Print the commit sha the installed extension was deployed from
-	@sha=$$(cat "$(DEPLOYED_SHA)" 2>/dev/null) || { echo "version: $(DEPLOYED_SHA) missing: nothing was deployed" >&2; exit 1; }; \
-		printf '%s\n' "$$sha" | grep -Eq '^[0-9a-f]{7,64}$$' && [ "$$(printf '%s\n' "$$sha" | wc -l)" -eq 1 ] || { echo "version: $(DEPLOYED_SHA) does not hold one commit sha" >&2; exit 1; }; \
+# Tinycast is installed on the MacBook only; the Watch runs this on the mini, so without a local record it asks the MacBook.
+version: ## Print the commit sha the installed extension was deployed from (reads the MacBook's record when run elsewhere)
+	@sha=$$(cat "$(DEPLOYED_SHA)" 2>/dev/null || ssh -o BatchMode=yes -o ConnectTimeout=10 iumac 'cat ~/.local/state/tinycast-extensions/deployed-sha' 2>/dev/null) || { echo "version: no deployed-sha record, here or on the MacBook: nothing was deployed" >&2; exit 1; }; \
+		printf '%s\n' "$$sha" | grep -Eq '^[0-9a-f]{7,64}$$' && [ "$$(printf '%s\n' "$$sha" | wc -l)" -eq 1 ] || { echo "version: the deployed-sha record does not hold one commit sha" >&2; exit 1; }; \
 		echo "$$sha"
 
 typecheck: ## tsc --noEmit
