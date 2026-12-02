@@ -1,4 +1,4 @@
-.PHONY: help install van-sampler-build van-sampler-spike van-sampler-notify-test van-sampler-setup van-sampler-teardown van-sampler-status watchdog-setup watchdog-teardown watchdog-status build helper deploy check test lint typecheck clean secrets secrets-clear icons status e2e e2e-live fake-router previews van-eval tinycast-version van-sampler-check hyper-sheet
+.PHONY: help install van-sampler-build van-sampler-spike van-sampler-notify-test van-sampler-setup van-sampler-teardown van-sampler-status watchdog-setup watchdog-teardown watchdog-status build helper deploy check test lint typecheck clean secrets secrets-clear icons status e2e e2e-live fake-router previews van-eval tinycast-version van-sampler-check hyper-sheet version
 
 EXT_DIR := extension
 RAY := node_modules/.bin/ray
@@ -51,6 +51,15 @@ deploy: build ## Build and copy straight into Tinycast's installed extension
 		echo "Manifest changed — restarting Tinycast so it rescans commands"; \
 		osascript -e 'quit app "Tinycast"'; sleep 2; open -a "Tinycast"; \
 	fi
+	@mkdir -p "$(dir $(DEPLOYED_SHA))" && git rev-parse HEAD > "$(DEPLOYED_SHA)"
+
+# The commit the installed extension was built from; `make version` reads it.
+DEPLOYED_SHA := $(HOME)/.local/state/tinycast-extensions/deployed-sha
+
+version: ## Print the commit sha the installed extension was deployed from
+	@sha=$$(cat "$(DEPLOYED_SHA)" 2>/dev/null) || { echo "version: $(DEPLOYED_SHA) missing: nothing was deployed" >&2; exit 1; }; \
+		printf '%s\n' "$$sha" | grep -Eq '^[0-9a-f]{7,64}$$' && [ "$$(printf '%s\n' "$$sha" | wc -l)" -eq 1 ] || { echo "version: $(DEPLOYED_SHA) does not hold one commit sha" >&2; exit 1; }; \
+		echo "$$sha"
 
 typecheck: ## tsc --noEmit
 	cd $(EXT_DIR) && bunx tsc --noEmit
