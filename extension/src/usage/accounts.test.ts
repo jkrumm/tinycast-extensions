@@ -60,12 +60,33 @@ describe("accountsFromOverview", () => {
     expect(out?.[0].updatedAt).toBe(NOW - 1200);
   });
 
-  it("carries claude-account's freshness; none when the payload has none", () => {
+  it("takes the payload's verdict, judged again by the sample's age", () => {
     const out = accountsFromOverview(
       envelope({ iu: raw({ freshness: "aging" }), me: raw() }),
       NOW,
     );
-    expect(out?.map((a) => a.freshness)).toEqual(["aging", "none"]);
+    expect(out?.map((a) => a.freshness)).toEqual(["aging", "fresh"]);
+  });
+
+  it("does not trust a copied fresh verdict on a stalled push", () => {
+    const out = accountsFromOverview(
+      envelope(
+        {
+          iu: raw({ freshness: "fresh", updated_at: (NOW - 3 * 3600) * 1000 }),
+        },
+        new Date((NOW - 3 * 3600) * 1000).toISOString(),
+      ),
+      NOW,
+    );
+    expect(accountFlags(out![0], NOW)).toEqual(["stale"]);
+  });
+
+  it("judges by sample age when the payload has no verdict", () => {
+    const out = accountsFromOverview(
+      envelope({ iu: raw({ updated_at: (NOW - 7200) * 1000 }) }),
+      NOW,
+    );
+    expect(out?.[0].freshness).toBe("stale");
   });
 
   it("returns null without quota or enabled accounts", () => {

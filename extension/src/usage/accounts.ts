@@ -66,6 +66,24 @@ export function parseFreshness(value: unknown): AccountFreshness {
   return FRESHNESS.find((f) => f === value) ?? "none";
 }
 
+const WORST_FIRST: AccountFreshness[] = ["none", "stale", "aging", "fresh"];
+
+// agent-gateway copies its verdict into the push, so a stalled push keeps the
+// last "fresh" while receivedAt ages: the sample's age is judged again here and
+// the worse of the two wins. A payload from before the verdict is judged by age.
+function argoFreshness(
+  verdict: string | null | undefined,
+  updatedAt: number,
+  nowSeconds: number,
+): AccountFreshness {
+  const byAge = freshnessOfAge(updatedAt > 0 ? nowSeconds - updatedAt : null);
+  if (verdict == null) return byAge;
+  const judged = parseFreshness(verdict);
+  return WORST_FIRST.indexOf(judged) <= WORST_FIRST.indexOf(byAge)
+    ? judged
+    : byAge;
+}
+
 // The contract's rule on an age (fresh ≤ 10 min, aging ≤ 30 min, stale beyond),
 // for the one source with no verdict of its own: the legacy single-account file,
 // which carries only its fetch time.
@@ -96,6 +114,8 @@ export function accountsFromOverview(
       const own = toSeconds(a.updated_at);
       const received = receivedMs === null ? null : receivedMs / 1000;
       const exhaustedUntil = toSeconds(a.exhausted_until);
+      // Oldest known timestamp; unknown on both sides counts as infinitely old.
+      const updated = freshness(own, received);
       return {
         id,
         plan: a.plan ?? null,
@@ -108,9 +128,8 @@ export function accountsFromOverview(
           exhaustedUntil !== null && exhaustedUntil > nowSeconds
             ? exhaustedUntil
             : null,
-        // Oldest known timestamp; unknown on both sides counts as infinitely old.
-        updatedAt: freshness(own, received),
-        freshness: parseFreshness(a.freshness),
+        updatedAt: updated,
+        freshness: argoFreshness(a.freshness, updated, nowSeconds),
       };
     })
     .sort(

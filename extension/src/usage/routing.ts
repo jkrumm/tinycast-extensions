@@ -101,7 +101,6 @@ interface RawLocalAccount {
   seven_day?: number | null;
   five_hour_resets_at?: number | null;
   seven_day_resets_at?: number | null;
-  age_s?: number | null;
   sampled_at?: number | null;
   freshness?: string | null;
   auth_ok?: boolean | null;
@@ -134,7 +133,7 @@ export function parseLocalUsage(
         authOk: a.auth_ok !== false,
         exhaustedUntil:
           exhausted !== null && exhausted > nowSeconds ? exhausted : null,
-        updatedAt: typeof a.sampled_at === "number" ? a.sampled_at : 0,
+        updatedAt: toSeconds(a.sampled_at ?? null) ?? 0,
         freshness: parseFreshness(a.freshness),
       };
     });
