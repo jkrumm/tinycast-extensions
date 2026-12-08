@@ -158,5 +158,5 @@ describe("render cost", () => {
       expect(ms, name).toBeLessThan(10);
     }
     console.log(`\nms/render (${RUNS} runs)\n${rows.join("\n")}`);
-  });
+  }, 30_000); // the body renders every case 1050 times; vitest's 5 s default cuts it off under load
 });
