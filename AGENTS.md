@@ -330,7 +330,7 @@ run make secrets" while still reading the battery.
   and pushes its overview to Argo ≤10 min) → `latest.quota.accounts`, 5 s
   timeout, mapped in the pure `usage/accounts.ts`; per account the verdict
   (`freshness`: fresh ≤ 10 min, aging ≤ 30 min, stale beyond, none without a sample), judged again
-  by the age of min(`updated_at`, `receivedAt`) because a stalled push keeps its last verdict; disabled accounts hidden. Any Argo failure or
+  by the age of min(`updated_at`, `receivedAt`) because a stalled push keeps its last verdict. The cut-offs are claude-account's (`freshnessOf`), duplicated as `freshnessOfAge` in `accounts.ts`: change both together. Disabled accounts hidden. Any Argo failure or
   a payload without `quota` falls back to the local picker (below). With ≥ 2 accounts every surface reads `usage/summary.ts` (below); with one
   account the old single-quota views stay. The top-level
   quota buckets stay the primary account's.
@@ -375,7 +375,7 @@ run make secrets" while still reading the battery.
   `max5x`=5 — a % of a 5x plan is a quarter of a 20x %; equal weights when a plan is
   unknown; `left` in plan units, "6.8x of 25x"), per-account weekly **pace**
   (`limits.ts weeklyPace`), and a **severity** (spill > broken [auth, exhausted,
-  stale] > low [pool < 15 % left] > ok). Surfaces, one hierarchy:
+  stale or no sample] > low [pool < 15 % left] > ok). Surfaces, one hierarchy:
   menu-bar title `me 9%` = working account + its weekly use; a problem swaps the `%` for a
   leading mark (`▾iu 86` low, `⚠iu 89` broken, `⊘spill`) so the title keeps its width — the bar
   behind the notch is full and a wider title hides the item (ring icon = pool use); dropdown = headline line, Accounts
