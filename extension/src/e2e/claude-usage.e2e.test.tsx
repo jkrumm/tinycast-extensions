@@ -86,6 +86,7 @@ describe("claude-usage command", () => {
       authOk: true,
       exhaustedUntil: null,
       updatedAt: now,
+      freshness: "fresh" as const,
     });
     getQuotaMock.mockResolvedValue({
       ...(okQuota as UsageQuotaOk),

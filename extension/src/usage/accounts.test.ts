@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   type OverviewResponse,
-  STALE_HINT_SECONDS,
   accountFlags,
   accountsFromOverview,
+  freshnessOfAge,
   primaryQuota,
 } from "./accounts";
 
@@ -60,6 +60,14 @@ describe("accountsFromOverview", () => {
     expect(out?.[0].updatedAt).toBe(NOW - 1200);
   });
 
+  it("carries claude-account's freshness; none when the payload has none", () => {
+    const out = accountsFromOverview(
+      envelope({ iu: raw({ freshness: "aging" }), me: raw() }),
+      NOW,
+    );
+    expect(out?.map((a) => a.freshness)).toEqual(["aging", "none"]);
+  });
+
   it("returns null without quota or enabled accounts", () => {
     expect(accountsFromOverview(null)).toBeNull();
     expect(accountsFromOverview({ latest: null })).toBeNull();
@@ -79,6 +87,14 @@ describe("accountsFromOverview", () => {
     );
     expect(out?.[0].fiveHourPct).toBeNull();
     expect(out?.[0].exhaustedUntil).toBeNull();
+  });
+});
+
+describe("freshnessOfAge", () => {
+  it("is the contract's rule on the fetch age", () => {
+    expect(
+      [600, 601, 1800, 1801, null].map((age) => freshnessOfAge(age)),
+    ).toEqual(["fresh", "aging", "aging", "stale", "none"]);
   });
 });
 
@@ -112,17 +128,29 @@ describe("title and flags", () => {
     NOW,
   )!;
 
-  it("flags auth failure, exhaustion and staleness per account", () => {
+  it("flags auth failure, exhaustion and a stale sample per account", () => {
     const marked = [
       { ...accounts[0], authOk: false },
       {
         ...accounts[1],
         exhaustedUntil: NOW + 600,
-        updatedAt: NOW - STALE_HINT_SECONDS - 1,
+        freshness: "stale" as const,
       },
     ];
-    expect(accountFlags(marked[1], STALE_HINT_SECONDS, NOW)).toEqual([
-      "exhausted",
+    expect(accountFlags(marked[1], NOW)).toEqual(["exhausted", "stale"]);
+  });
+
+  it("judges staleness by freshness, not by updatedAt", () => {
+    const aging = {
+      ...accounts[1],
+      freshness: "aging" as const,
+      updatedAt: NOW - 2 * 3600,
+    };
+    expect(accountFlags(aging, NOW)).toEqual([]);
+  });
+
+  it("flags an account with no sample", () => {
+    expect(accountFlags({ ...accounts[1], freshness: "none" }, NOW)).toEqual([
       "stale",
     ]);
   });

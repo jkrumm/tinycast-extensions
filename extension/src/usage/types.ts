@@ -30,6 +30,10 @@ export interface ExtraUsage {
   decimal_places: number | null;
 }
 
+// claude-account's one staleness verdict for a sample (`usage --json` `freshness`,
+// the same word Argo's pushed copy carries). `none`: no sample at all.
+export type AccountFreshness = "fresh" | "aging" | "stale" | "none";
+
 // One Claude Max account as the views show it — mapped from Argo's
 // `quota.accounts` entry (usage/accounts.ts) or from the claude-account picker (usage/local.ts).
 export interface AccountQuota {
@@ -41,7 +45,8 @@ export interface AccountQuota {
   sevenDayResetsAt: number | null; // unix seconds
   authOk: boolean;
   exhaustedUntil: number | null; // unix seconds, only while in the future
-  updatedAt: number; // unix seconds, already min(account.updated_at, receivedAt)
+  updatedAt: number; // unix seconds, the newest sample; 0 = no sample
+  freshness: AccountFreshness;
 }
 
 export interface UsageQuotaOk {

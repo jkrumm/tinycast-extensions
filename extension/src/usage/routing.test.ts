@@ -22,6 +22,7 @@ const acct = (over: Partial<AccountQuota> = {}): AccountQuota => ({
   authOk: true,
   exhaustedUntil: null,
   updatedAt: NOW - 60,
+  freshness: "fresh",
   ...over,
 });
 
@@ -107,6 +108,8 @@ describe("parseLocalUsage", () => {
         five_hour_resets_at: NOW + 100,
         seven_day_resets_at: NOW + 200,
         age_s: 50,
+        sampled_at: NOW - 50,
+        freshness: "fresh",
         auth_ok: true,
         exhausted_until: null,
       },
@@ -117,6 +120,8 @@ describe("parseLocalUsage", () => {
         five_hour: null,
         seven_day: null,
         age_s: null,
+        sampled_at: null,
+        freshness: "none",
         auth_ok: false,
         exhausted_until: null,
       },
@@ -131,12 +136,14 @@ describe("parseLocalUsage", () => {
       id: "iu",
       sevenDayPct: 89,
       updatedAt: NOW - 50,
+      freshness: "fresh",
     });
     expect(me).toMatchObject({
       id: "me",
       authOk: false,
       updatedAt: 0,
       fiveHourPct: null,
+      freshness: "none",
     });
   });
   it("is null on garbage", () => {

@@ -5,7 +5,7 @@
 // reimplementation. No @raycast/api, no I/O.
 
 import { AccountQuota } from "./types";
-import { toSeconds } from "./accounts";
+import { parseFreshness, toSeconds } from "./accounts";
 
 // Same constants as the picker (SESSION_LIMIT / WEEKLY_LIMIT / max sample age).
 export const SESSION_LIMIT = 85;
@@ -102,12 +102,14 @@ interface RawLocalAccount {
   five_hour_resets_at?: number | null;
   seven_day_resets_at?: number | null;
   age_s?: number | null;
+  sampled_at?: number | null;
+  freshness?: string | null;
   auth_ok?: boolean | null;
   exhausted_until?: number | null;
 }
 
 // `claude-account usage --json` → this Mac's accounts. No sample at all
-// (age_s null) is updatedAt 0, i.e. infinitely old.
+// (sampled_at null) is updatedAt 0, i.e. infinitely old.
 export function parseLocalUsage(
   stdout: string,
   nowSeconds = Date.now() / 1000,
@@ -132,8 +134,8 @@ export function parseLocalUsage(
         authOk: a.auth_ok !== false,
         exhaustedUntil:
           exhausted !== null && exhausted > nowSeconds ? exhausted : null,
-        updatedAt:
-          typeof a.age_s === "number" ? Math.round(nowSeconds - a.age_s) : 0,
+        updatedAt: typeof a.sampled_at === "number" ? a.sampled_at : 0,
+        freshness: parseFreshness(a.freshness),
       };
     });
   return accounts.length > 0 ? accounts : null;

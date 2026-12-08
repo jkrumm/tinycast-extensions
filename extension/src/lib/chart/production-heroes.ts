@@ -151,6 +151,7 @@ export function productionHeroes(now: number): ProductionHero[] {
     authOk,
     exhaustedUntil: null,
     updatedAt: now / 1000,
+    freshness: "fresh",
   });
   const summary = summarize(
     [account("iu", "max20x", 89), account("me", "max5x", 9)],

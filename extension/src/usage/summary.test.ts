@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  STALE_ACCOUNT_SECONDS,
   accountProblem,
   laneGroups,
   menuBarTitle,
@@ -28,6 +27,7 @@ const account = (over: Partial<AccountQuota>): AccountQuota => ({
   authOk: true,
   exhaustedUntil: null,
   updatedAt: NOW,
+  freshness: "fresh",
   ...over,
 });
 const iu = (over: Partial<AccountQuota> = {}) => account(over);
@@ -126,7 +126,7 @@ describe("working account and severity", () => {
 
   it("flags a stale sample", () => {
     const s = summarize(
-      [iu(), me({ updatedAt: NOW - STALE_ACCOUNT_SECONDS - 1 })],
+      [iu(), me({ updatedAt: NOW - 3601, freshness: "stale" })],
       routing([pick("interactive", "iu", "home")]),
       NOW,
     );
@@ -200,7 +200,10 @@ describe("laneGroups", () => {
 
 describe("an account whose sample is past the picker's limit", () => {
   const stale = summarize(
-    [iu({ sevenDayPct: 89 }), me({ updatedAt: NOW - 7 * 3600 })],
+    [
+      iu({ sevenDayPct: 89 }),
+      me({ updatedAt: NOW - 7 * 3600, freshness: "stale" }),
+    ],
     routing([pick("interactive", "iu", "home")]),
     NOW,
   );
@@ -214,9 +217,9 @@ describe("an account whose sample is past the picker's limit", () => {
     expect(menuBarTitle(stale)).toBe("⚠iu 89");
   });
 
-  it("is only aged, not skipped, between 1 h and the 6 h limit", () => {
+  it("is aged, not skipped, between the stale mark and the 6 h limit", () => {
     const s = summarize(
-      [iu(), me({ updatedAt: NOW - 2 * 3600 })],
+      [iu(), me({ updatedAt: NOW - 2 * 3600, freshness: "stale" })],
       routing([pick("interactive", "iu", "home")]),
       NOW,
     );

@@ -164,6 +164,7 @@ describe("capacityPanel", () => {
     authOk: true,
     exhaustedUntil: null,
     updatedAt: NOW / 1000,
+    freshness: "fresh",
     ...over,
   });
   const summary = (accounts: AccountQuota[]) =>

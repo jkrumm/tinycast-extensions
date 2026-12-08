@@ -15,9 +15,6 @@ import {
 } from "./routing";
 import { AccountQuota } from "./types";
 
-// A sample older than this is worth a warning (the picker itself only stops
-// trusting one at 6 h — usage/routing.ts MAX_SAMPLE_AGE_SECONDS).
-export const STALE_ACCOUNT_SECONDS = 60 * 60;
 // Pool headroom under this share of the combined weekly capacity is "low".
 export const LOW_HEADROOM_PCT = 15;
 
@@ -125,7 +122,7 @@ export function summarize(
       },
       nowSeconds,
     ),
-    flags: accountFlags(a, STALE_ACCOUNT_SECONDS, nowSeconds),
+    flags: accountFlags(a, nowSeconds),
     ageSeconds: nowSeconds - a.updatedAt,
     // This Mac's own verdict when it has one; Argo's accounts are merged in
     // `merged` already (usage/routing.ts mergeAccounts).

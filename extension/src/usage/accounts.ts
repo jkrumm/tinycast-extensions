@@ -1,7 +1,7 @@
 // Pure: Argo's `/agents/overview` quota payload → the accounts the views show,
 // and the compact menu-bar title for several of them. No @raycast/api.
 
-import { AccountQuota, UsageQuotaOk } from "./types";
+import { AccountFreshness, AccountQuota, UsageQuotaOk } from "./types";
 
 // Per account, as pushed by agent-gateway (percent numbers, epoch seconds,
 // null when unknown, updated_at epoch ms).
@@ -15,6 +15,7 @@ interface RawAccount {
   enabled?: boolean | null;
   plan?: string | null;
   updated_at?: number | null;
+  freshness?: string | null;
 }
 
 // Argo's snapshot envelope: the agent-gateway `/api/overview` payload sits
@@ -53,6 +54,27 @@ export function toSeconds(value: number | null | undefined): number | null {
   return value > 1e11 ? value / 1000 : value;
 }
 
+const FRESHNESS: readonly AccountFreshness[] = [
+  "fresh",
+  "aging",
+  "stale",
+  "none",
+];
+
+// claude-account's `freshness` (or agent-gateway's copy of it); absent or unknown is `none`.
+export function parseFreshness(value: unknown): AccountFreshness {
+  return FRESHNESS.find((f) => f === value) ?? "none";
+}
+
+// The contract's rule on an age (fresh ≤ 10 min, aging ≤ 30 min, stale beyond),
+// for the one source with no verdict of its own: the legacy single-account file,
+// which carries only its fetch time.
+export function freshnessOfAge(ageSeconds: number | null): AccountFreshness {
+  if (ageSeconds === null || !Number.isFinite(ageSeconds)) return "none";
+  if (ageSeconds <= 600) return "fresh";
+  return ageSeconds <= 1800 ? "aging" : "stale";
+}
+
 function freshness(...times: (number | null)[]): number {
   const known = times.filter((t): t is number => t !== null);
   return known.length > 0 ? Math.min(...known) : 0;
@@ -88,6 +110,7 @@ export function accountsFromOverview(
             : null,
         // Oldest known timestamp; unknown on both sides counts as infinitely old.
         updatedAt: freshness(own, received),
+        freshness: parseFreshness(a.freshness),
       };
     })
     .sort(
@@ -133,13 +156,13 @@ export type AccountFlag = "auth" | "exhausted" | "stale";
 
 export function accountFlags(
   account: AccountQuota,
-  staleAfterSeconds: number,
   nowSeconds = Date.now() / 1000,
 ): AccountFlag[] {
   const flags: AccountFlag[] = [];
   if (!account.authOk) flags.push("auth");
   if (account.exhaustedUntil !== null && account.exhaustedUntil > nowSeconds)
     flags.push("exhausted");
-  if (nowSeconds - account.updatedAt > staleAfterSeconds) flags.push("stale");
+  if (account.freshness === "stale" || account.freshness === "none")
+    flags.push("stale");
   return flags;
 }
