@@ -6,30 +6,6 @@ export interface UsageBucket {
   resets_at_epoch: number | null; // unix seconds
 }
 
-// One entry of the endpoint's generic limit list, normalized by the fetcher.
-// `kind` is "session" / "weekly_all" / "weekly_scoped" today; a scoped limit's
-// `label` is its model ("Fable" on a Max plan, 2026-10) — never hardcode one.
-export interface UsageLimit {
-  kind: string;
-  group: string | null;
-  label: string | null;
-  percent: number | null; // 0-100, of this limit's own allowance
-  resets_at_epoch: number | null;
-  severity: string | null;
-  is_active: boolean | null;
-  allowance_percent_of_weekly: number | null; // a scoped cap's share of the weekly limit
-}
-
-// Monthly pay-as-you-go credits past the plan limits. Money fields are minor
-// units (cents) — `decimal_places` says how many.
-export interface ExtraUsage {
-  is_enabled: boolean;
-  monthly_limit: number | null;
-  used_credits: number | null;
-  currency: string | null;
-  decimal_places: number | null;
-}
-
 // claude-account's one staleness verdict for a sample (`usage --json` `freshness`,
 // the same word Argo's pushed copy carries). `none`: no sample at all.
 export type AccountFreshness = "fresh" | "aging" | "stale" | "none";
@@ -51,18 +27,13 @@ export interface AccountQuota {
 
 export interface UsageQuotaOk {
   // Per-machine accounts and this Mac's lane picks (usage/routing.ts); `accounts`
-  // below is their merge. Absent on the legacy single-account fallback.
+  // below is their merge.
   routing?: RoutingView;
   // Every enabled account, primary first. The top-level buckets below are the
-  // primary account's (or the local file's), so single-account code keeps working.
+  // primary account's, so single-account code keeps working.
   accounts?: AccountQuota[];
   five_hour: UsageBucket;
   seven_day: UsageBucket;
-  // Legacy, null on current plans; files written before the fetcher learned
-  // `limits` have only this.
-  seven_day_sonnet?: UsageBucket;
-  limits?: UsageLimit[];
-  extra_usage?: ExtraUsage | null;
   fetched_at: number;
 }
 

@@ -19,7 +19,6 @@ import {
   formatRelativeReset,
   formatSpend,
   formatWeekdayTime,
-  modelLimitLabel,
 } from "./format";
 import {
   PaceStatus,
@@ -77,10 +76,9 @@ function percentColumn(
 
 // Weekly first and biggest — on a Max plan it is the limit that binds — with
 // a tick at the share of the week already gone: fill past the tick = ahead of
-// pace. Then the 5h session, then the model caps the endpoint names (Fable
-// today), as many as fit.
+// pace. Then the 5h session.
 export function quotaPanel(limits: QuotaLimits, nowMs: number): string {
-  const { weekly, session, models } = limits;
+  const { weekly, session } = limits;
   const pace = weeklyPace(weekly, nowMs / 1000);
   const weeklyColumn: PanelColumn = {
     ...percentColumn(
@@ -93,22 +91,12 @@ export function quotaPanel(limits: QuotaLimits, nowMs: number): string {
     ),
     marker: pace?.elapsed,
   };
-  const modelColumns = models.map((model) =>
-    percentColumn(
-      modelLimitLabel(model),
-      model,
-      model.shareOfWeekly != null
-        ? `cap = ${Math.round(model.shareOfWeekly)}% of weekly`
-        : resetSub(model, nowMs),
-    ),
-  );
   return toDataUri(
     statusPanel({
       columns: [
         weeklyColumn,
         percentColumn("5h session", session, resetSub(session, nowMs)),
-        ...modelColumns,
-      ].slice(0, PANEL_COLUMNS),
+      ],
     }),
   );
 }

@@ -9,7 +9,7 @@ import {
 } from "./heroes";
 import { iuBudgetView, parseIuBudget } from "./iu-budget";
 import { summarize } from "./summary";
-import { QuotaLimits, WEEK_SECONDS } from "./limits";
+import { WEEK_SECONDS } from "./limits";
 import { AccountQuota, SpendAggregate } from "./types";
 
 const decode = (uri: string) =>
@@ -18,11 +18,10 @@ const decode = (uri: string) =>
 const NOW = Date.UTC(2026, 9, 9, 12, 0);
 const RESET = NOW / 1000 + 0.68 * WEEK_SECONDS; // 32 % of the week gone
 
-function limits(weekly: number, models: QuotaLimits["models"] = []) {
+function limits(weekly: number) {
   return {
     weekly: { label: "Weekly", percent: weekly, resetsAt: RESET },
     session: { label: "5h session", percent: 12, resetsAt: NOW / 1000 + 3600 },
-    models,
   };
 }
 
@@ -41,23 +40,12 @@ function spend(totals: number[]): SpendAggregate {
 }
 
 describe("quotaPanel", () => {
-  it("leads with the weekly, then the 5h session, then the API's model cap", () => {
-    const svg = decode(
-      quotaPanel(
-        limits(14, [
-          { label: "Fable", percent: 3, resetsAt: RESET, shareOfWeekly: 50 },
-        ]),
-        NOW,
-      ),
-    );
-    const order = ["WEEKLY", "5H SESSION", "FABLE WEEKLY"].map((label) =>
-      svg.indexOf(label),
-    );
-    expect(order.every((i) => i >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  it("leads with the weekly, then the 5h session", () => {
+    const svg = decode(quotaPanel(limits(14), NOW));
+    const weekly = svg.indexOf("WEEKLY");
+    expect(weekly).toBeGreaterThanOrEqual(0);
+    expect(svg.indexOf("5H SESSION")).toBeGreaterThan(weekly);
     expect(svg.indexOf(">14<")).toBeLessThan(svg.indexOf(">12<"));
-    expect(svg).toContain("cap = 50% of weekly");
-    expect(svg).not.toMatch(/sonnet/i);
   });
 
   it("colours the weekly by pace, not by the raw percent", () => {

@@ -204,7 +204,7 @@ rendered markdown.
 
 `E2E_LIVE=1 make e2e-live` additionally runs `src/e2e/live.e2e.test.tsx`
 (self-skipping without the env var) — the same harness, but against the real
-router, `batt`/`ioreg`, the real quota fetcher, and the real argo proxy, for
+router, `batt`/`ioreg`, the real quota loader, and the real argo proxy, for
 netgear/battery/claude-usage/shortcuts/hub; speed-test renders whatever's already in
 (fake, in-memory) history and never runs `networkQuality`. **Strictly
 read-only**: netgear reconstructs its own client with a transport whose
@@ -383,14 +383,13 @@ run make secrets" while still reading the battery.
   (pool + one column per account, pace tick, "out Fri 14:00" / "~20% at reset" /
   "not pickable: …"), `capacityMetrics` row (each account's 5h, spend today / 7 days),
   `## Routing` (lane table: work → account → why; machines table), then spend charts;
-  hub tile `me · pool 73%`. Model caps (Fable) and extra usage are not read any more
-  (they came from the deleted legacy file).
+  hub tile `me · pool 73%`. Model caps and extra usage are not read: `claude-account usage --json`
+  carries neither.
 - **Claude usage (local quota)** — the picker side is `claude-account usage --json` through
   `usage/local.ts`: no file, no fetcher spawn. When Argo and that both fail, the view shows the
   no-data error (`usage/quota.ts`). Weekly-first (a Max plan's binding limit): `usage/limits.ts`
   reads `seven_day`/`five_hour`, plus the weekly pace (linear projection to the reset,
-  `runsOutAt` when ahead). Model caps and extra usage are not read any more (they came from the
-  deleted legacy file). The menu-bar title is the bare weekly percent (`14%`, same as the ring;
+  `runsOutAt` when ahead). The menu-bar title is the bare weekly percent (`14%`, same as the ring;
   ` · 5h 85%` appended only at ≥ 80 %). ` (stale)` is appended to the title only when every account's sample is
   stale or missing (`isStaleHint`), and the dropdown says when it was fetched. The menu bar fetches the **7-day**
   spend series (~65 KB; the 30-day one the detail view needs is ~360 KB, 7–15 s over the mobile
@@ -1075,7 +1074,7 @@ table**, and **every number is drawn once**.
   number, a horizontal gauge, one sub line); it replaces rows of big rings that
   ate the fold for two numbers. Van Power (battery + solar), battery
   (charge + health), speed-test (download + upload), netgear (signal + battery).
-  Claude usage (pool + per-account weekly with a week-elapsed tick; one account: weekly + 5h + one model cap).
+  Claude usage (pool + per-account weekly with a week-elapsed tick; one account: weekly + 5h).
 - `statCards({ size: "compact" })` — one hairline row of label-over-value
   metrics: battery's voltage/temperature/adapter, speed-test's
   latency/responsiveness/interface, netgear's internet (toned)/data/uptime/

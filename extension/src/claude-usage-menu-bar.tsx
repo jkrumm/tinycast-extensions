@@ -21,7 +21,6 @@ import {
   formatSpend,
   formatWeekdayTime,
   menuBarTitleWithFreshness,
-  modelLimitLabel,
   spendErrorText,
 } from "./usage/format";
 import { laneLines, missingSideNote } from "./usage/routing-text";
@@ -369,7 +368,7 @@ function RoutingSection({ routing }: { routing: RoutingView | undefined }) {
 }
 
 function QuotaSection({ quota }: { quota: UsageQuotaOk }) {
-  const { weekly, session, models } = quotaLimits(quota);
+  const { weekly, session } = quotaLimits(quota);
   const pace = weeklyPace(weekly, Date.now() / 1000);
   return (
     <MenuBarExtra.Section title="Quota">
@@ -382,9 +381,6 @@ function QuotaSection({ quota }: { quota: UsageQuotaOk }) {
       )}
       {pace && <MenuBarExtra.Item title={`Pace: ${formatPace(pace)}`} />}
       {windowItem("5h session", session, resetText(session))}
-      {models.map((model) =>
-        windowItem(modelLimitLabel(model), model, resetText(model)),
-      )}
     </MenuBarExtra.Section>
   );
 }

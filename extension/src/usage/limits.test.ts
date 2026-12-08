@@ -2,106 +2,18 @@ import { describe, expect, it } from "vitest";
 import { WEEK_SECONDS, quotaLimits, weeklyPace } from "./limits";
 import { UsageQuotaOk } from "./types";
 
-// /tmp/claude_sl/usage_api.json at 14:51 on 2026-10-09, before the fetcher
-// passed `limits` through: weekly 14, 5h 12, the legacy Sonnet bucket null.
-const LEGACY_FILE: UsageQuotaOk = {
+const QUOTA: UsageQuotaOk = {
   five_hour: { utilization: 12.0, resets_at_epoch: 1791554399 },
   seven_day: { utilization: 14.0, resets_at_epoch: 1791993599 },
-  seven_day_sonnet: { utilization: null, resets_at_epoch: null },
   fetched_at: 1791553760,
-};
-
-const CURRENT_FILE: UsageQuotaOk = {
-  ...LEGACY_FILE,
-  limits: [
-    {
-      kind: "session",
-      group: "session",
-      label: null,
-      percent: 13,
-      resets_at_epoch: 1791554400,
-      severity: "normal",
-      is_active: false,
-      allowance_percent_of_weekly: null,
-    },
-    {
-      kind: "weekly_all",
-      group: "weekly",
-      label: null,
-      percent: 14,
-      resets_at_epoch: 1791993600,
-      severity: "normal",
-      is_active: true,
-      allowance_percent_of_weekly: null,
-    },
-    {
-      kind: "weekly_scoped",
-      group: "weekly",
-      label: "Fable",
-      percent: 3,
-      resets_at_epoch: 1791993600,
-      severity: "normal",
-      is_active: false,
-      allowance_percent_of_weekly: 50,
-    },
-  ],
 };
 
 describe("quotaLimits", () => {
   it("never swaps the weekly and the 5h session (12 % shown, weekly 14 %)", () => {
-    const { weekly, session } = quotaLimits(LEGACY_FILE);
+    const { weekly, session } = quotaLimits(QUOTA);
     expect(weekly.percent).toBe(14);
     expect(weekly.resetsAt).toBe(1791993599);
     expect(session.percent).toBe(12);
-  });
-
-  it("shows no model cap for a null legacy Sonnet bucket", () => {
-    expect(quotaLimits(LEGACY_FILE).models).toEqual([]);
-  });
-
-  it("takes model caps from the generic list, labelled by the API", () => {
-    expect(quotaLimits(CURRENT_FILE).models).toEqual([
-      {
-        label: "Fable",
-        percent: 3,
-        resetsAt: 1791993600,
-        shareOfWeekly: 50,
-      },
-    ]);
-  });
-
-  it("ignores the session/weekly_all entries of the list", () => {
-    const { weekly, session, models } = quotaLimits(CURRENT_FILE);
-    expect(models).toHaveLength(1);
-    expect(weekly.percent).toBe(14);
-    expect(session.percent).toBe(12);
-  });
-
-  it("falls back to a filled legacy Sonnet bucket for an old file", () => {
-    const old: UsageQuotaOk = {
-      ...LEGACY_FILE,
-      seven_day_sonnet: { utilization: 20, resets_at_epoch: 5 },
-    };
-    expect(quotaLimits(old).models).toEqual([
-      { label: "Sonnet", percent: 20, resetsAt: 5 },
-    ]);
-  });
-
-  it("an empty generic list wins over the legacy bucket", () => {
-    const file: UsageQuotaOk = {
-      ...LEGACY_FILE,
-      seven_day_sonnet: { utilization: 20, resets_at_epoch: 5 },
-      limits: [],
-    };
-    expect(quotaLimits(file).models).toEqual([]);
-  });
-
-  it("labels an unnamed scoped cap generically", () => {
-    const file: UsageQuotaOk = {
-      ...CURRENT_FILE,
-      limits: [{ ...CURRENT_FILE.limits![2], label: null }],
-    };
-    expect(quotaLimits(file).models[0].label).toBe("Scoped");
   });
 });
 

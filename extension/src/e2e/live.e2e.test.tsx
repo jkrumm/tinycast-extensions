@@ -1,7 +1,7 @@
 // Live-mode e2e — only runs with `E2E_LIVE=1` (i.e. `make e2e-live`); a
 // plain `make e2e`/`vitest run` skips this whole file. Renders real commands
 // against real sources (the actual router, `batt`/`ioreg`, the real argo
-// proxy, the real quota fetcher) and writes each one's rendered markdown to
+// proxy, the real quota loader) and writes each one's rendered markdown to
 // /tmp/tinycast-e2e/<command>.md for a human to read afterwards. Strictly
 // read-only: every mutating Netgear action is out of reach here (see the
 // `postForm` guard below), and this never runs `networkQuality` (that costs
@@ -129,7 +129,7 @@ describe.skipIf(!LIVE)("live e2e (E2E_LIVE=1, read-only, real sources)", () => {
     ).toContain("free:");
   }, 30_000);
 
-  it("claude-usage: real quota fetcher + real argo spend", async () => {
+  it("claude-usage: real quota loader + real argo spend", async () => {
     const ClaudeUsage = (await import("../claude-usage")).default;
     const renderer = await renderCommand(<ClaudeUsage />);
     await waitFor(

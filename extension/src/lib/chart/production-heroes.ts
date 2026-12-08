@@ -114,24 +114,11 @@ export function productionHeroes(now: number): ProductionHero[] {
     heroes.push({ group, name, svg: decodeDataUri(uri) });
 
   // Max plan, 2026-10: weekly ahead of pace (62 % with ~45 % of the week
-  // gone), the 5h session light, a Fable cap worth half the weekly.
+  // gone), the 5h session light.
   const weeklyReset = now / 1000 + 330_000;
   const quota: UsageQuotaOk = {
     five_hour: { utilization: 13, resets_at_epoch: now / 1000 + 4_080 },
     seven_day: { utilization: 62, resets_at_epoch: weeklyReset },
-    seven_day_sonnet: { utilization: null, resets_at_epoch: null },
-    limits: [
-      {
-        kind: "weekly_scoped",
-        group: "weekly",
-        label: "Fable",
-        percent: 8,
-        resets_at_epoch: weeklyReset,
-        severity: "normal",
-        is_active: false,
-        allowance_percent_of_weekly: 50,
-      },
-    ],
     fetched_at: now / 1000,
   };
   const limits = quotaLimits(quota);

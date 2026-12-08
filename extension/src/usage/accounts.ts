@@ -97,7 +97,8 @@ function freshness(...times: (number | null)[]): number {
 }
 
 // Enabled accounts only, "iu" first. Null when the payload has no quota yet or
-// nothing is enabled — the caller falls back to the local file.
+// nothing is enabled — the caller falls back to the local picker
+// (`claude-account usage --json`, usage/local.ts).
 export function accountsFromOverview(
   overview: OverviewResponse | null | undefined,
   nowSeconds = Date.now() / 1000,
@@ -139,21 +140,9 @@ export function accountsFromOverview(
 }
 
 // The single-account shape the views and the hub already read.
-// `local` (the statusline's file, read only) lends the model caps and extra
-// usage Argo does not carry.
-export function primaryQuota(
-  accounts: AccountQuota[],
-  local?: UsageQuotaOk | null,
-): UsageQuotaOk {
+export function primaryQuota(accounts: AccountQuota[]): UsageQuotaOk {
   const p = accounts[0];
   return {
-    ...(local?.limits ? { limits: local.limits } : {}),
-    ...(local?.seven_day_sonnet
-      ? { seven_day_sonnet: local.seven_day_sonnet }
-      : {}),
-    ...(local?.extra_usage !== undefined
-      ? { extra_usage: local.extra_usage }
-      : {}),
     accounts,
     five_hour: {
       utilization: p.fiveHourPct,

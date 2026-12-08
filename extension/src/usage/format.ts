@@ -1,6 +1,6 @@
-import { QuotaLimits, QuotaWindow, WeeklyPace, quotaLimits } from "./limits";
+import { QuotaLimits, WeeklyPace, quotaLimits } from "./limits";
 import { formatPercent } from "./percent";
-import { ExtraUsage, UsageBucket, UsageQuota, isQuotaError } from "./types";
+import { UsageBucket, UsageQuota, isQuotaError } from "./types";
 
 export function formatUtilization(u: UsageBucket): string {
   return formatPercent(u.utilization);
@@ -38,12 +38,6 @@ export function formatWeekdayTime(epochSeconds: number): string {
 
 export function formatSpend(amount: number): string {
   return `$${amount.toFixed(2)}`;
-}
-
-// "Fable" → "Fable weekly"; the label the API gives a scoped cap, never a
-// hardcoded model.
-export function modelLimitLabel(model: QuotaWindow): string {
-  return `${model.label} weekly`;
 }
 
 // The pace in words: what the week ends at, or when it runs out.
@@ -93,25 +87,4 @@ export function spendErrorText(error: unknown): string {
   if (/resolve|network|offline|connection/i.test(message))
     return "Spend unavailable — argo not reachable";
   return `Spend unavailable — ${message.slice(0, 60)}`;
-}
-
-// Paid credits past the plan limits — only worth a line while switched on.
-export function extraUsageLine(
-  extra: ExtraUsage | null | undefined,
-): string | null {
-  if (!extra?.is_enabled) return null;
-  const scale = 10 ** (extra.decimal_places ?? 2);
-  const money = (minor: number | null) =>
-    minor === null
-      ? "—"
-      : `${(minor / scale).toFixed(2)} ${extra.currency ?? ""}`.trim();
-  return `Extra usage this month: ${money(extra.used_credits)} of ${money(extra.monthly_limit)}`;
-}
-
-// Model caps the status panel had no column left for.
-export function overflowModelsLine(models: QuotaWindow[]): string | null {
-  if (models.length === 0) return null;
-  return models
-    .map((m) => `${modelLimitLabel(m)} ${formatPercent(m.percent)}`)
-    .join(" · ");
 }

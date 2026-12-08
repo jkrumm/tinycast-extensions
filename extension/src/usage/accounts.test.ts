@@ -176,19 +176,6 @@ describe("title and flags", () => {
     ]);
   });
 
-  it("primaryQuota lends limits and extra_usage from the local file", () => {
-    const q = primaryQuota(accounts, {
-      five_hour: { utilization: 1, resets_at_epoch: 1 },
-      seven_day: { utilization: 2, resets_at_epoch: 2 },
-      limits: [],
-      extra_usage: null,
-      fetched_at: 5,
-    });
-    expect(q.limits).toEqual([]);
-    expect(q.extra_usage).toBeNull();
-    expect(q.five_hour.utilization).toBe(8);
-  });
-
   it("primaryQuota exposes the first account and the newest freshness", () => {
     const q = primaryQuota([
       accounts[0],

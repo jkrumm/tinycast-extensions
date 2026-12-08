@@ -27,11 +27,7 @@ import {
 import { WEEK_SECONDS, quotaLimits } from "./usage/limits";
 import { routingMarkdown } from "./usage/routing-text";
 import { summarize } from "./usage/summary";
-import {
-  extraUsageLine,
-  formatSpend,
-  overflowModelsLine,
-} from "./usage/format";
+import { formatSpend } from "./usage/format";
 import {
   IuBudgetReading,
   ageLine,
@@ -208,17 +204,11 @@ function renderMarkdown(
     if (routing.length > 0) lines.push("## Routing", "", ...routing, "");
   } else {
     lines.push(`![Quota](${quotaPanel(limits, now)})`, "");
-    // The panel has room for weekly, 5h and one model cap.
-    const overflow = overflowModelsLine(limits.models.slice(1));
-    if (overflow) lines.push(overflow, "");
     lines.push(
       `![Pace and spend](${usageMetrics({ limits, spend, nowMs: now })})`,
       "",
     );
   }
-
-  const extra = extraUsageLine(quota.extra_usage);
-  if (extra) lines.push(extra, "");
 
   lines.push(...iuBudgetBlock(iu));
 

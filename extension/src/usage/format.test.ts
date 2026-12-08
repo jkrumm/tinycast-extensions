@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  extraUsageLine,
   formatPace,
   formatUtilization,
   formatRelativeReset,
@@ -8,7 +7,6 @@ import {
   formatWeekdayTime,
   menuBarTitle,
   menuBarTitleWithFreshness,
-  overflowModelsLine,
   spendErrorText,
   usageTileStatus,
 } from "./format";
@@ -76,23 +74,22 @@ describe("formatSpend", () => {
   });
 });
 
-// /tmp/claude_sl/usage_api.json at 14:51 on 2026-10-09: the menu bar said
-// "12%" — the 5h session, unlabelled — while the weekly was 14 %.
-const BUG_REPORT_FILE: UsageQuota = {
+// Seen on 2026-10-09: the menu bar said "12%" — the 5h session, unlabelled —
+// while the weekly was 14 %.
+const BUG_REPORT_QUOTA: UsageQuota = {
   five_hour: { utilization: 12.0, resets_at_epoch: 1791554399 },
   seven_day: { utilization: 14.0, resets_at_epoch: 1791993599 },
-  seven_day_sonnet: { utilization: null, resets_at_epoch: null },
   fetched_at: 1791553760,
 };
 
 describe("menuBarTitle", () => {
   it("shows the bare weekly percent, never the 5h number", () => {
-    expect(menuBarTitle(BUG_REPORT_FILE)).toBe("14%");
+    expect(menuBarTitle(BUG_REPORT_QUOTA)).toBe("14%");
   });
 
   it("appends the 5h session only once it is about to bite", () => {
     const quota: UsageQuota = {
-      ...BUG_REPORT_FILE,
+      ...BUG_REPORT_QUOTA,
       five_hour: { utilization: 85, resets_at_epoch: 1 },
     } as UsageQuota;
     expect(menuBarTitle(quota)).toBe("14% · 5h 85%");
@@ -106,8 +103,8 @@ describe("menuBarTitle", () => {
 
 describe("usageTileStatus", () => {
   it("leads with the weekly", () => {
-    if ("error" in BUG_REPORT_FILE) throw new Error("fixture");
-    expect(usageTileStatus(quotaLimits(BUG_REPORT_FILE))).toBe(
+    if ("error" in BUG_REPORT_QUOTA) throw new Error("fixture");
+    expect(usageTileStatus(quotaLimits(BUG_REPORT_QUOTA))).toBe(
       "7d 14% · 5h 12%",
     );
   });
@@ -151,44 +148,10 @@ describe("formatPace", () => {
   });
 });
 
-describe("extraUsageLine", () => {
-  const extra = {
-    is_enabled: true,
-    monthly_limit: 8500,
-    used_credits: 1234,
-    currency: "EUR",
-    decimal_places: 2,
-  };
-
-  it("renders minor units as money while enabled", () => {
-    expect(extraUsageLine(extra)).toBe(
-      "Extra usage this month: 12.34 EUR of 85.00 EUR",
-    );
-  });
-
-  it("is silent while disabled or missing", () => {
-    expect(extraUsageLine({ ...extra, is_enabled: false })).toBeNull();
-    expect(extraUsageLine(null)).toBeNull();
-    expect(extraUsageLine(undefined)).toBeNull();
-  });
-});
-
-describe("overflowModelsLine", () => {
-  it("lists the caps the panel had no room for", () => {
-    expect(
-      overflowModelsLine([
-        { label: "Opus", percent: 40.4, resetsAt: null },
-        { label: "Sonnet", percent: null, resetsAt: null },
-      ]),
-    ).toBe("Opus weekly 40% · Sonnet weekly —");
-    expect(overflowModelsLine([])).toBeNull();
-  });
-});
-
 describe("menuBarTitleWithFreshness", () => {
   it("marks only a stale quota, nothing else", () => {
-    expect(menuBarTitleWithFreshness(BUG_REPORT_FILE, false)).toBe("14%");
-    expect(menuBarTitleWithFreshness(BUG_REPORT_FILE, true)).toBe(
+    expect(menuBarTitleWithFreshness(BUG_REPORT_QUOTA, false)).toBe("14%");
+    expect(menuBarTitleWithFreshness(BUG_REPORT_QUOTA, true)).toBe(
       "14% (stale)",
     );
   });

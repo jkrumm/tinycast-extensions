@@ -19,7 +19,6 @@ vi.mock("../usage/quota", () => ({
     Promise.resolve({
       five_hour: { utilization: 12, resets_at_epoch: null },
       seven_day: { utilization: 30, resets_at_epoch: null },
-      seven_day_sonnet: { utilization: 5, resets_at_epoch: null },
       fetched_at: Date.now() / 1000,
     }),
 }));

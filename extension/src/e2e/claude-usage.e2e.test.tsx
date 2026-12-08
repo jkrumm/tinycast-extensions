@@ -28,10 +28,6 @@ import ClaudeUsage from "../claude-usage";
 const okQuota: UsageQuota = {
   five_hour: { utilization: 42, resets_at_epoch: Date.now() / 1000 + 3600 },
   seven_day: { utilization: 68, resets_at_epoch: Date.now() / 1000 + 86400 },
-  seven_day_sonnet: {
-    utilization: 12,
-    resets_at_epoch: Date.now() / 1000 + 86400,
-  },
   fetched_at: Date.now() / 1000,
 };
 
