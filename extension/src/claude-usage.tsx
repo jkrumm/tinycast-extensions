@@ -67,8 +67,8 @@ interface UsageData {
 }
 
 // getQuota() never rejects (it has its own error shape) and getTimeseries()
-// can, so the two need separate freshness tracking: quota's own
-// `fetched_at`/isStaleHint already covers it ("local"), spend needs its last
+// can, so the two need separate freshness tracking: the quota's accounts
+// (judged by isStaleHint) already cover it ("local"), spend needs its last
 // successful fetch remembered across a failing revalidate — a ref rather
 // than useCachedPromise's own `error`, since this loader deliberately never
 // rejects (a spend failure shouldn't blank out a working quota view).
