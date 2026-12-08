@@ -27,7 +27,11 @@ import {
 import { WEEK_SECONDS, quotaLimits } from "./usage/limits";
 import { routingMarkdown } from "./usage/routing-text";
 import { summarize } from "./usage/summary";
-import { formatSpend } from "./usage/format";
+import {
+  NO_QUOTA_SAMPLE,
+  fetchedAgeMinutes,
+  formatSpend,
+} from "./usage/format";
 import {
   IuBudgetReading,
   ageLine,
@@ -172,8 +176,13 @@ function renderMarkdown(
 
   const lines = ["# Claude Usage", ""];
   if (isStaleHint(quota)) {
-    const ageMin = Math.round((Date.now() / 1000 - quota.fetched_at) / 60);
-    lines.push(`_Stale — last fetched ${ageMin}m ago._`, "");
+    const ageMin = fetchedAgeMinutes(quota.fetched_at, Date.now());
+    lines.push(
+      ageMin === null
+        ? `_Stale — ${NO_QUOTA_SAMPLE}._`
+        : `_Stale — last fetched ${ageMin}m ago._`,
+      "",
+    );
   }
 
   const now = Date.now();

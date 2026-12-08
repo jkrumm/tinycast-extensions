@@ -78,6 +78,22 @@ export function usageTileStatus(limits: QuotaLimits): string {
   return `7d ${formatPercent(limits.weekly.percent)} · 5h ${formatPercent(limits.session.percent)}`;
 }
 
+// fetched_at is 0 when no account has ever been sampled. An age or a clock
+// read from that 0 is a lie: tens of millions of minutes, or a 1970 date.
+export const NO_QUOTA_SAMPLE = "No quota sample yet";
+
+export function hasQuotaSample(fetchedAtSec: number): boolean {
+  return fetchedAtSec > 0;
+}
+
+export function fetchedAgeMinutes(
+  fetchedAtSec: number,
+  nowMs: number,
+): number | null {
+  if (!hasQuotaSample(fetchedAtSec)) return null;
+  return Math.round((nowMs / 1000 - fetchedAtSec) / 60);
+}
+
 // One short dropdown line for a failed argo spend fetch, saying why.
 export function spendErrorText(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);

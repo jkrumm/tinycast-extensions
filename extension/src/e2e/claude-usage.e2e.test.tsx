@@ -12,10 +12,11 @@ import { UsageQuota, UsageQuotaOk, TimeseriesResponse } from "../usage/types";
 
 const getQuotaMock = vi.fn<() => Promise<UsageQuota>>();
 const getTimeseriesMock = vi.fn<() => Promise<TimeseriesResponse>>();
+const isStaleHintMock = vi.fn<(q: UsageQuotaOk) => boolean>(() => false);
 
 vi.mock("../usage/quota", () => ({
   getQuota: () => getQuotaMock(),
-  isStaleHint: () => false,
+  isStaleHint: (q: UsageQuotaOk) => isStaleHintMock(q),
 }));
 vi.mock("../usage/spend", async () => {
   const actual =
@@ -42,6 +43,7 @@ const timeseries: TimeseriesResponse = {
 
 describe("claude-usage command", () => {
   beforeEach(() => {
+    isStaleHintMock.mockReturnValue(false);
     getQuotaMock.mockReset();
     getTimeseriesMock.mockReset();
   });
@@ -123,6 +125,39 @@ describe("claude-usage command", () => {
       markdown.replace(/data:[^)]+/g, "data:"),
       "claude-usage two accounts",
     );
+  });
+
+  it("says no sample yet, not an age from the epoch, when no account was ever sampled", async () => {
+    isStaleHintMock.mockReturnValue(true);
+    const none = (id: string) => ({
+      id,
+      plan: null,
+      fiveHourPct: null,
+      sevenDayPct: null,
+      fiveHourResetsAt: null,
+      sevenDayResetsAt: null,
+      authOk: true,
+      exhaustedUntil: null,
+      updatedAt: 0,
+      freshness: "none" as const,
+    });
+    getQuotaMock.mockResolvedValue({
+      ...(okQuota as UsageQuotaOk),
+      fetched_at: 0,
+      accounts: [none("iu"), none("me")],
+    });
+    getTimeseriesMock.mockResolvedValue(timeseries);
+
+    const renderer = await renderCommand(<ClaudeUsage />);
+    await waitFor(
+      () => renderer.root.findByType(Detail).props.isLoading === false,
+    );
+    const markdown = renderer.root.findByType(Detail).props.markdown as string;
+    const text = markdown.replace(/data:[^)]+/g, "data:");
+    expect(text).toContain("_Stale — No quota sample yet._");
+    expect(text).not.toMatch(/last fetched/);
+    expect(text).not.toContain("1970");
+    assertNoBadSubstrings(text, "claude-usage no sample");
   });
 
   it("shows the quota error text when the quota fetch fails", async () => {

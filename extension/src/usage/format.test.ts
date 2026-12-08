@@ -7,6 +7,7 @@ import {
   formatWeekdayTime,
   menuBarTitle,
   menuBarTitleWithFreshness,
+  fetchedAgeMinutes,
   spendErrorText,
   usageTileStatus,
 } from "./format";
@@ -169,5 +170,16 @@ describe("spendErrorText", () => {
       "Spend unavailable — argo not reachable",
     );
     expect(spendErrorText("boom")).toBe("Spend unavailable — boom");
+  });
+});
+
+describe("fetchedAgeMinutes", () => {
+  it("is null when fetched_at is 0 (no account was ever sampled)", () => {
+    expect(fetchedAgeMinutes(0, Date.now())).toBeNull();
+  });
+
+  it("counts whole minutes since a real fetch", () => {
+    const now = 1_800_000_000_000;
+    expect(fetchedAgeMinutes(1_800_000_000 - 90 * 60, now)).toBe(90);
   });
 });
