@@ -146,6 +146,25 @@ describe("parseLocalUsage", () => {
       freshness: "none",
     });
   });
+  it("judges a local account with no verdict by its sample age", () => {
+    const [iu] = parseLocalUsage(
+      JSON.stringify({
+        accounts: [
+          {
+            id: "iu",
+            enabled: true,
+            five_hour: 2,
+            seven_day: 3,
+            sampled_at: NOW - 7200,
+            auth_ok: true,
+          },
+        ],
+      }),
+      NOW,
+    )!;
+    expect(iu.freshness).toBe("stale");
+  });
+
   it("is null on garbage", () => {
     expect(parseLocalUsage("nope", NOW)).toBeNull();
     expect(parseLocalUsage("{}", NOW)).toBeNull();

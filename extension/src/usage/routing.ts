@@ -5,7 +5,7 @@
 // reimplementation. No @raycast/api, no I/O.
 
 import { AccountQuota } from "./types";
-import { parseFreshness, toSeconds } from "./accounts";
+import { toSeconds, verdictOrAge } from "./accounts";
 
 // Same constants as the picker (SESSION_LIMIT / WEEKLY_LIMIT / max sample age).
 export const SESSION_LIMIT = 85;
@@ -123,6 +123,7 @@ export function parseLocalUsage(
     .filter((a) => a.id && a.enabled !== false)
     .map((a): AccountQuota => {
       const exhausted = toSeconds(a.exhausted_until ?? null);
+      const updatedAt = toSeconds(a.sampled_at ?? null) ?? 0;
       return {
         id: a.id as string,
         plan: a.plan ?? null,
@@ -133,8 +134,8 @@ export function parseLocalUsage(
         authOk: a.auth_ok !== false,
         exhaustedUntil:
           exhausted !== null && exhausted > nowSeconds ? exhausted : null,
-        updatedAt: toSeconds(a.sampled_at ?? null) ?? 0,
-        freshness: parseFreshness(a.freshness),
+        updatedAt,
+        freshness: verdictOrAge(a.freshness, updatedAt, nowSeconds),
       };
     });
   return accounts.length > 0 ? accounts : null;

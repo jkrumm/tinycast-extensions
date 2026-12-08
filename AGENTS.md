@@ -334,7 +334,6 @@ run make secrets" while still reading the battery.
   a payload without `quota` falls back to the local picker (below). With ≥ 2 accounts every surface reads `usage/summary.ts` (below); with one
   account the old single-quota views stay. The top-level
   quota buckets stay the primary account's.
-  quota buckets stay the primary account's.
 - **Claude usage (routing view)** — routing is **per machine**, so the views keep
   both sides: the mini's accounts from Argo (above) and this Mac's from
   `claude-account usage --json` plus `claude-account pick --lane <lane> --dry --why`

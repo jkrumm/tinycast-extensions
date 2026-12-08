@@ -10,7 +10,8 @@ const usage = JSON.stringify({
       enabled: true,
       five_hour: 2,
       seven_day: 89,
-      age_s: 5,
+      sampled_at: NOW - 5,
+      freshness: "fresh",
       auth_ok: true,
     },
   ],
@@ -26,6 +27,10 @@ describe("loadLocalRouting", () => {
         : `unset CLAUDE_CONFIG_DIR\n# picked=iu reason=home stale=false\n`;
     }, NOW);
     expect(out?.accounts?.[0].id).toBe("iu");
+    expect(out?.accounts?.[0]).toMatchObject({
+      updatedAt: NOW - 5,
+      freshness: "fresh",
+    });
     expect(out?.picks).toHaveLength(LANES.length);
     const picks = calls.filter((c) => c[0] === "pick");
     expect(picks.every((c) => c.includes("--dry") && c.includes("--why"))).toBe(

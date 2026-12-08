@@ -68,10 +68,11 @@ export function parseFreshness(value: unknown): AccountFreshness {
 
 const WORST_FIRST: AccountFreshness[] = ["none", "stale", "aging", "fresh"];
 
-// agent-gateway copies its verdict into the push, so a stalled push keeps the
-// last "fresh" while receivedAt ages: the sample's age is judged again here and
-// the worse of the two wins. A payload from before the verdict is judged by age.
-function argoFreshness(
+// A stored verdict was true when written: agent-gateway copies its verdict into
+// the push, so a stalled push keeps the last "fresh" while receivedAt ages. The
+// sample's age is judged again here and the worse of the two wins; a payload
+// without a verdict is judged by age alone.
+export function verdictOrAge(
   verdict: string | null | undefined,
   updatedAt: number,
   nowSeconds: number,
@@ -84,9 +85,8 @@ function argoFreshness(
     : byAge;
 }
 
-// The contract's rule on an age (fresh ≤ 10 min, aging ≤ 30 min, stale beyond),
-// for the one source with no verdict of its own: the legacy single-account file,
-// which carries only its fetch time.
+// The contract's rule on a sample's age (fresh ≤ 10 min, aging ≤ 30 min, stale
+// beyond), for a payload that carries no verdict.
 export function freshnessOfAge(ageSeconds: number | null): AccountFreshness {
   if (ageSeconds === null || !Number.isFinite(ageSeconds)) return "none";
   if (ageSeconds <= 600) return "fresh";
@@ -129,7 +129,7 @@ export function accountsFromOverview(
             ? exhaustedUntil
             : null,
         updatedAt: updated,
-        freshness: argoFreshness(a.freshness, updated, nowSeconds),
+        freshness: verdictOrAge(a.freshness, updated, nowSeconds),
       };
     })
     .sort(
