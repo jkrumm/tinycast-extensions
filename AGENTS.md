@@ -451,7 +451,7 @@ run make secrets" while still reading the battery.
   events).
   **The watchdog** is a launchd job, `com.jkrumm.netgear-watchdog` (60 s, wrapped
   in dotfiles' `jobrun` so `jobs-grade` sees a stalled one; `make watchdog-setup`
-  / `-teardown` / `-status`, MacBook only), running `scripts/netgear-watchdog.ts`
+  / `-teardown` / `-status`, MacBook only; the owner may **park it** (not loaded; `make deploy` notes an unloaded job rather than warning; the parked rows and their state live in dotfiles' `docs/architecture.md`; re-arm with `make watchdog-setup`), running `scripts/netgear-watchdog.ts`
   (one tick, plain bun) with pure logic in `netgear/watchdog.ts`. It is no
   longer a Tinycast background command, so it keeps ticking with a view open
   and is not subject to Tinycast's kill. It keeps the mobile connection up unattended: it

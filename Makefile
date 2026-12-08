@@ -45,7 +45,7 @@ deploy: build ## Build and copy straight into Tinycast's installed extension
 	@cmp -s "$(EXT_DIR)/build/package.json" "$(TINYCAST_EXT_DIR)/package.json"; echo $$? > /tmp/tinycast-manifest-changed
 	rsync -a --delete --exclude '*.map' "$(EXT_DIR)/build/" "$(TINYCAST_EXT_DIR)/"
 	@echo "Deployed to $(TINYCAST_EXT_DIR)"
-	@launchctl print gui/$$(id -u)/com.jkrumm.netgear-watchdog >/dev/null 2>&1 || echo "WARNING: com.jkrumm.netgear-watchdog is not loaded — the Netgear watchdog no longer runs inside Tinycast. Run 'make watchdog-setup'."
+	@launchctl print gui/$$(id -u)/com.jkrumm.netgear-watchdog >/dev/null 2>&1 || echo "note: com.jkrumm.netgear-watchdog is not loaded — expected while parked (AGENTS.md, Netgear watchdog). Re-arm: make watchdog-setup"
 	@# Tinycast only rescans manifests at launch — a new/renamed command needs a restart
 	@if [ "$$(cat /tmp/tinycast-manifest-changed)" != 0 ]; then \
 		echo "Manifest changed — restarting Tinycast so it rescans commands"; \
