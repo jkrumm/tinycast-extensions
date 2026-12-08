@@ -1,6 +1,6 @@
 import type { RoutingView } from "./routing";
 
-// Shape written by ~/.claude/fetch_usage.py to /tmp/claude_sl/usage_api.json.
+// Shape of the single-account quota view (primaryQuota in usage/accounts.ts).
 export interface UsageBucket {
   utilization: number | null; // 0-100
   resets_at_epoch: number | null; // unix seconds
@@ -31,9 +31,9 @@ export interface ExtraUsage {
 }
 
 // One Claude Max account as the views show it — mapped from Argo's
-// `quota.accounts` entry (usage/accounts.ts) or built from the local file.
+// `quota.accounts` entry (usage/accounts.ts) or from the claude-account picker (usage/local.ts).
 export interface AccountQuota {
-  id: string; // one of N configured accounts (e.g. "iu", "me", "me2"), or "iu (local)"
+  id: string; // one of N configured accounts (e.g. "iu", "me", "me2")
   plan: string | null;
   fiveHourPct: number | null; // 0-100
   sevenDayPct: number | null; // 0-100

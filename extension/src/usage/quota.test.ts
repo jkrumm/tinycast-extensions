@@ -1,22 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const readFileMock = vi.fn();
-const execFileMock = vi.fn(
-  (_file: string, _args: string[], callback: (err: Error | null) => void) => {
-    callback(null);
-  },
-);
-
-vi.mock("fs/promises", () => ({
-  readFile: (...args: unknown[]) =>
-    (readFileMock as (...a: unknown[]) => unknown)(...args),
-}));
-
-vi.mock("child_process", () => ({
-  execFile: (...args: unknown[]) =>
-    (execFileMock as (...a: unknown[]) => unknown)(...args),
-}));
-
 const argoFetchMock = vi.fn();
 vi.mock("../lib/argo", () => ({
   argoFetch: (...args: unknown[]) =>
@@ -31,15 +14,6 @@ vi.mock("./local", () => ({
 
 import { getQuota, isStaleHint } from "./quota";
 
-function okQuota(fetchedAt: number) {
-  return {
-    five_hour: { utilization: 12, resets_at_epoch: 123 },
-    seven_day: { utilization: 38, resets_at_epoch: 456 },
-    seven_day_sonnet: { utilization: 5, resets_at_epoch: 789 },
-    fetched_at: fetchedAt,
-  };
-}
-
 describe("isStaleHint", () => {
   it("is false for a fresh timestamp", () => {
     expect(isStaleHint(Date.now() / 1000)).toBe(false);
@@ -47,67 +21,6 @@ describe("isStaleHint", () => {
 
   it("is true after 15 minutes", () => {
     expect(isStaleHint(Date.now() / 1000 - 16 * 60)).toBe(true);
-  });
-});
-
-describe("getQuota", () => {
-  beforeEach(() => {
-    readFileMock.mockReset();
-    argoFetchMock.mockReset();
-    argoFetchMock.mockRejectedValue(new Error("argo down"));
-    loadLocalRoutingMock.mockReset();
-    loadLocalRoutingMock.mockResolvedValue(null);
-    execFileMock.mockClear();
-    execFileMock.mockImplementation((_file, _args, cb) => cb(null));
-  });
-
-  it("returns fresh data without re-fetching", async () => {
-    const fresh = okQuota(Date.now() / 1000);
-    readFileMock.mockResolvedValue(JSON.stringify(fresh));
-
-    const quota = await getQuota();
-    expect(quota).toMatchObject(fresh);
-    expect(execFileMock).not.toHaveBeenCalled();
-  });
-
-  it("triggers a re-fetch when the file is missing, then re-reads", async () => {
-    let call = 0;
-    readFileMock.mockImplementation(() => {
-      call += 1;
-      if (call === 1) throw new Error("ENOENT");
-      return JSON.stringify(okQuota(Date.now() / 1000));
-    });
-
-    const quota = await getQuota();
-    expect(execFileMock).toHaveBeenCalledTimes(1);
-    expect("error" in quota).toBe(false);
-  });
-
-  it("triggers a re-fetch when stale (fetched_at > 300s ago)", async () => {
-    readFileMock.mockResolvedValue(
-      JSON.stringify(okQuota(Date.now() / 1000 - 600)),
-    );
-
-    await getQuota();
-    expect(execFileMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("returns an error shape when still missing after the re-fetch attempt", async () => {
-    readFileMock.mockRejectedValue(new Error("ENOENT"));
-
-    const quota = await getQuota();
-    expect("error" in quota).toBe(true);
-    expect(quota.fetched_at).toBe(0);
-  });
-
-  it("ignores a failing fetch script and falls back to disk", async () => {
-    execFileMock.mockImplementation((_file, _args, cb) =>
-      cb(new Error("boom")),
-    );
-    readFileMock.mockRejectedValue(new Error("ENOENT"));
-
-    const quota = await getQuota();
-    expect("error" in quota).toBe(true);
   });
 });
 
@@ -136,13 +49,11 @@ describe("getQuota via argo", () => {
 
   beforeEach(() => {
     argoFetchMock.mockReset();
-    readFileMock.mockReset();
     loadLocalRoutingMock.mockReset();
     loadLocalRoutingMock.mockResolvedValue(null);
-    execFileMock.mockClear();
   });
 
-  it("uses argo accounts and skips the local fetch", async () => {
+  it("uses argo accounts", async () => {
     argoFetchMock.mockResolvedValue(
       overview({ me: acct({ five_hour_pct: 3 }), iu: acct() }),
     );
@@ -151,10 +62,9 @@ describe("getQuota via argo", () => {
     if ("error" in q) return;
     expect(q.accounts?.map((a) => a.id)).toEqual(["iu", "me"]);
     expect(q.five_hour.utilization).toBe(8);
-    expect(execFileMock).not.toHaveBeenCalled();
   });
 
-  it("treats a 2 h old argo payload as failed and falls back", async () => {
+  it("treats a 2 h old argo payload as failed and shows the no-data error without the picker", async () => {
     const old = Date.now() - 2 * 3600_000;
     argoFetchMock.mockResolvedValue({
       latest: {
@@ -162,49 +72,23 @@ describe("getQuota via argo", () => {
         snapshot: { quota: { accounts: { iu: acct({ updated_at: old }) } } },
       },
     });
-    readFileMock.mockResolvedValue(JSON.stringify(okQuota(Date.now() / 1000)));
-    const q = await getQuota();
-    if ("error" in q) throw new Error("unexpected error");
-    expect(q.accounts?.[0].id).toBe("iu (local)");
-  });
-
-  it("merges limits and extra_usage from the local file without fetching", async () => {
-    argoFetchMock.mockResolvedValue(overview({ iu: acct(), me: acct() }));
-    readFileMock.mockResolvedValue(
-      JSON.stringify({
-        ...okQuota(Date.now() / 1000),
-        limits: [{ kind: "weekly_scoped", label: "Fable" }],
-        extra_usage: { is_enabled: true },
-      }),
-    );
-    const q = await getQuota();
-    if ("error" in q) throw new Error("unexpected error");
-    expect(q.limits).toHaveLength(1);
-    expect(q.extra_usage).toEqual({ is_enabled: true });
-    expect(execFileMock).not.toHaveBeenCalled();
-  });
-
-  it("falls back to the local file labelled iu (local) when argo fails", async () => {
-    argoFetchMock.mockRejectedValue(new Error("502"));
-    readFileMock.mockResolvedValue(JSON.stringify(okQuota(Date.now() / 1000)));
-    const q = await getQuota();
-    if ("error" in q) throw new Error("unexpected error");
-    expect(q.accounts?.map((a) => a.id)).toEqual(["iu (local)"]);
-  });
-
-  it("falls back when the payload has no quota yet", async () => {
-    argoFetchMock.mockResolvedValue({ latest: { snapshot: {} } });
-    readFileMock.mockResolvedValue(JSON.stringify(okQuota(Date.now() / 1000)));
-    const q = await getQuota();
-    if ("error" in q) throw new Error("unexpected error");
-    expect(q.accounts?.[0].id).toBe("iu (local)");
-  });
-
-  it("returns the error shape when neither source has data", async () => {
-    argoFetchMock.mockResolvedValue({ latest: null });
-    readFileMock.mockRejectedValue(new Error("ENOENT"));
     const q = await getQuota();
     expect("error" in q).toBe(true);
+    expect(q.fetched_at).toBe(0);
+  });
+
+  it("returns the no-data error with fetched_at 0 when argo and the local picker are both down", async () => {
+    argoFetchMock.mockRejectedValue(new Error("502"));
+    loadLocalRoutingMock.mockResolvedValue(null);
+    const q = await getQuota();
+    expect(q).toEqual({ error: expect.any(String), fetched_at: 0 });
+  });
+
+  it("treats a failing local picker as no data when argo is also down", async () => {
+    argoFetchMock.mockRejectedValue(new Error("502"));
+    loadLocalRoutingMock.mockRejectedValue(new Error("claude-account missing"));
+    const q = await getQuota();
+    expect(q).toEqual({ error: expect.any(String), fetched_at: 0 });
   });
 
   it("merges this Mac's picker view with argo's and exposes both", async () => {
@@ -232,7 +116,6 @@ describe("getQuota via argo", () => {
       ],
       picks: [{ lane: "wave", picked: "iu", reason: "spill" }],
     });
-    readFileMock.mockRejectedValue(new Error("ENOENT"));
     const q = await getQuota();
     if ("error" in q) throw new Error("unexpected error");
     const me = q.accounts?.find((a) => a.id === "me");
@@ -243,7 +126,6 @@ describe("getQuota via argo", () => {
   });
 
   it("carries the mini's picks, and null when the field is absent", async () => {
-    readFileMock.mockRejectedValue(new Error("ENOENT"));
     argoFetchMock.mockResolvedValue(
       overview(
         { iu: acct() },
@@ -281,7 +163,6 @@ describe("getQuota via argo", () => {
       ],
       picks: null,
     });
-    readFileMock.mockRejectedValue(new Error("ENOENT"));
     const q = await getQuota();
     if ("error" in q) throw new Error("unexpected error");
     expect(q.accounts?.map((a) => a.id)).toEqual(["iu"]);

@@ -49,7 +49,7 @@ extension/
     print-selection.tsx, print-selection-simplex.tsx, print-cancel.tsx  3 no-view commands (Print Selected File two-sided / one-sided, Cancel Print Jobs) — one-liners over `paper/command.ts`; HUD = paper's message
     hub.tsx                 command — Grid dashboard, one tile per command
     ticktick/             feature code: client, types, format, parse, search, create-task
-    usage/                feature code: quota (argo + local picker + fs read), local (spawns `claude-account`,
+    usage/                feature code: quota (argo + local picker), local (spawns `claude-account`,
                            the only impure routing bit), routing + routing-text (pure: eligibility, merge,
                            divergence, lane/machine tables), summary (pure: THE reading every surface
                            uses — working account, weighted pool, pace, severity, title, lane groups),
@@ -330,9 +330,8 @@ run make secrets" while still reading the battery.
   and pushes its overview to Argo ≤10 min) → `latest.quota.accounts`, 5 s
   timeout, mapped in the pure `usage/accounts.ts`; freshness per account =
   min(`updated_at`, `receivedAt`), disabled accounts hidden. Any Argo failure or
-  a payload without `quota` falls back to the local path below, shown as
-  `iu (local)`. With ≥ 2 accounts every surface reads `usage/summary.ts` (below); with one
-  account (legacy local fallback) the old single-quota views stay. The top-level
+  a payload without `quota` falls back to the local picker (below). With ≥ 2 accounts every surface reads `usage/summary.ts` (below); with one
+  account the old single-quota views stay. The top-level
   quota buckets stay the primary account's.
 - **Claude usage (routing view)** — routing is **per machine**, so the views keep
   both sides: the mini's accounts from Argo (above) and this Mac's from
@@ -383,26 +382,18 @@ run make secrets" while still reading the battery.
   (pool + one column per account, pace tick, "out Fri 14:00" / "~20% at reset" /
   "not pickable: …"), `capacityMetrics` row (each account's 5h, spend today / 7 days),
   `## Routing` (lane table: work → account → why; machines table), then spend charts;
-  hub tile `me · pool 73%`. Model caps (Fable) and extra usage only show in the
-  single-account view.
-- **Claude usage (local quota fallback)** — `/tmp/claude_sl/usage_api.json`, refreshed via
-  `~/.claude/fetch_usage.py` (the same rate-limit-aware fetcher the
-  statusline uses) when missing or >5 min stale. **Never calls
-  `api.anthropic.com` directly.** Weekly-first (a Max plan's binding limit):
-  `usage/limits.ts` reads `seven_day`/`five_hour` and the model-specific
-  weekly caps from the fetcher's generic `limits` list (`kind:
-  "weekly_scoped"`, labelled by the API — Fable as of 2026-10; never hardcode
-  a model, the legacy `seven_day_sonnet` is only a fallback for old files),
-  plus the weekly pace (linear projection to the reset, `runsOutAt` when
-  ahead). The menu-bar title is the bare weekly percent (`14%`, same as the
-  ring; ` · 5h 85%` appended only at ≥ 80 %), refreshed every 2 min (the
-  file is refetched when > 100 s old, `uv` capped at 20 s, spend capped at
-  25 s — Tinycast keeps the old title if a run is still loading at its 60 s
-  deadline); ` (stale)` is appended to the title only when the quota is older
-  than 15 min, and the dropdown says when it was fetched. The menu bar fetches
-  the **7-day** spend series (~65 KB; the 30-day one the detail view needs is
-  ~360 KB, 7–15 s over the mobile router) and a failed spend fetch is one
-  dropdown line saying why, never a title marker.
+  hub tile `me · pool 73%`. Model caps (Fable) and extra usage are not read any more
+  (they came from the deleted legacy file).
+- **Claude usage (local quota)** — the picker side is `claude-account usage --json` through
+  `usage/local.ts`: no file, no fetcher spawn. When Argo and that both fail, the view shows the
+  no-data error (`usage/quota.ts`). Weekly-first (a Max plan's binding limit): `usage/limits.ts`
+  reads `seven_day`/`five_hour`, plus the weekly pace (linear projection to the reset,
+  `runsOutAt` when ahead). Model caps and extra usage are not read any more (they came from the
+  deleted legacy file). The menu-bar title is the bare weekly percent (`14%`, same as the ring;
+  ` · 5h 85%` appended only at ≥ 80 %). ` (stale)` is appended to the title only when the quota is
+  older than 15 min, and the dropdown says when it was fetched. The menu bar fetches the **7-day**
+  spend series (~65 KB; the 30-day one the detail view needs is ~360 KB, 7–15 s over the mobile
+  router) and a failed spend fetch is one dropdown line saying why, never a title marker.
 - **Claude usage (IU API budget)** — the IU employee cap: **$500 over a rolling
   30 days**, judged on IU's portal (cost-overview), not on our estimates. Source is
   a local file, `~/.local/share/iu-portal/latest.json` (schema 1: `fetched_at`,
