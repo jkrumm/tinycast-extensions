@@ -86,6 +86,16 @@ export function hasQuotaSample(fetchedAtSec: number): boolean {
   return fetchedAtSec > 0;
 }
 
+// The menu bar's "Updated" item: the clock of the last fetch, or no sample yet.
+export function updatedItemTitle(
+  fetchedAtSec: number,
+  clockOf: (epochSeconds: number) => string,
+  stale: boolean,
+): string {
+  if (!hasQuotaSample(fetchedAtSec)) return NO_QUOTA_SAMPLE;
+  return `Updated ${clockOf(fetchedAtSec)}${stale ? " (stale)" : ""}`;
+}
+
 export function fetchedAgeMinutes(
   fetchedAtSec: number,
   nowMs: number,

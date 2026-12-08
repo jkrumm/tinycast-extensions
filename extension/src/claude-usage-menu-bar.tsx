@@ -9,7 +9,7 @@ import {
 import { useCachedPromise } from "@raycast/utils";
 import { useMemo, useRef } from "react";
 import { getQuota, isStaleHint } from "./usage/quota";
-import { NO_QUOTA_SAMPLE, hasQuotaSample } from "./usage/format";
+import { updatedItemTitle } from "./usage/format";
 import {
   getTimeseries,
   aggregateSpend,
@@ -281,11 +281,11 @@ export default function ClaudeUsageMenuBar() {
       <MenuBarExtra.Section>
         {data && !isQuotaError(data.quota) && (
           <MenuBarExtra.Item
-            title={
-              hasQuotaSample(data.quota.fetched_at)
-                ? `Updated ${formatClock(data.quota.fetched_at)}${quotaStale ? " (stale)" : ""}`
-                : NO_QUOTA_SAMPLE
-            }
+            title={updatedItemTitle(
+              data.quota.fetched_at,
+              formatClock,
+              quotaStale,
+            )}
           />
         )}
         <MenuBarExtra.Item

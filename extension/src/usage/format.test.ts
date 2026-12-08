@@ -9,6 +9,7 @@ import {
   menuBarTitleWithFreshness,
   fetchedAgeMinutes,
   spendErrorText,
+  updatedItemTitle,
   usageTileStatus,
 } from "./format";
 import { quotaLimits } from "./limits";
@@ -181,5 +182,23 @@ describe("fetchedAgeMinutes", () => {
   it("counts whole minutes since a real fetch", () => {
     const now = 1_800_000_000_000;
     expect(fetchedAgeMinutes(1_800_000_000 - 90 * 60, now)).toBe(90);
+  });
+});
+
+describe("updatedItemTitle", () => {
+  const clock = (s: number) => `clock(${s})`;
+
+  it("says no quota sample yet when fetched_at is 0, never a clock from the epoch", () => {
+    expect(updatedItemTitle(0, clock, false)).toBe("No quota sample yet");
+    expect(updatedItemTitle(0, clock, true)).toBe("No quota sample yet");
+  });
+
+  it("shows the fetch clock, marked stale when so", () => {
+    expect(updatedItemTitle(1_800_000_000, clock, false)).toBe(
+      "Updated clock(1800000000)",
+    );
+    expect(updatedItemTitle(1_800_000_000, clock, true)).toBe(
+      "Updated clock(1800000000) (stale)",
+    );
   });
 });
