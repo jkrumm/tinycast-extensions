@@ -391,8 +391,8 @@ run make secrets" while still reading the battery.
   reads `seven_day`/`five_hour`, plus the weekly pace (linear projection to the reset,
   `runsOutAt` when ahead). Model caps and extra usage are not read any more (they came from the
   deleted legacy file). The menu-bar title is the bare weekly percent (`14%`, same as the ring;
-  ` · 5h 85%` appended only at ≥ 80 %). ` (stale)` is appended to the title only when the quota is
-  older than 15 min, and the dropdown says when it was fetched. The menu bar fetches the **7-day**
+  ` · 5h 85%` appended only at ≥ 80 %). ` (stale)` is appended to the title only when every account's sample is
+  stale or missing (`isStaleHint`), and the dropdown says when it was fetched. The menu bar fetches the **7-day**
   spend series (~65 KB; the 30-day one the detail view needs is ~360 KB, 7–15 s over the mobile
   router) and a failed spend fetch is one dropdown line saying why, never a title marker.
 - **Claude usage (IU API budget)** — the IU employee cap: **$500 over a rolling

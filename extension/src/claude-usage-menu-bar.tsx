@@ -202,7 +202,7 @@ export default function ClaudeUsageMenuBar() {
   );
 
   const quotaStale =
-    !!data && !isQuotaError(data.quota) && isStaleHint(data.quota.fetched_at);
+    !!data && !isQuotaError(data.quota) && isStaleHint(data.quota);
 
   const iuView = data?.iu.kind === "ok" ? iuBudgetView(data.iu.data) : null;
   const mark = iuView ? titleMark(iuView) : "";

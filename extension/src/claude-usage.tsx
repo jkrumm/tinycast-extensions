@@ -175,7 +175,7 @@ function renderMarkdown(
   }
 
   const lines = ["# Claude Usage", ""];
-  if (isStaleHint(quota.fetched_at)) {
+  if (isStaleHint(quota)) {
     const ageMin = Math.round((Date.now() / 1000 - quota.fetched_at) / 60);
     lines.push(`_Stale — last fetched ${ageMin}m ago._`, "");
   }

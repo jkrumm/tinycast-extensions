@@ -13,14 +13,40 @@ vi.mock("./local", () => ({
 }));
 
 import { getQuota, isStaleHint } from "./quota";
+import type { AccountFreshness, AccountQuota, UsageQuotaOk } from "./types";
 
 describe("isStaleHint", () => {
-  it("is false for a fresh timestamp", () => {
-    expect(isStaleHint(Date.now() / 1000)).toBe(false);
+  const account = (id: string, freshness: AccountFreshness): AccountQuota => ({
+    id,
+    plan: "max5x",
+    fiveHourPct: 3,
+    sevenDayPct: 40,
+    fiveHourResetsAt: null,
+    sevenDayResetsAt: null,
+    authOk: true,
+    exhaustedUntil: null,
+    updatedAt: 0,
+    freshness,
+  });
+  const quotaWith = (...freshness: AccountFreshness[]): UsageQuotaOk =>
+    ({
+      accounts: freshness.map((f, i) => account(`a${i}`, f)),
+    }) as UsageQuotaOk;
+
+  it("is true when every account is stale or has no sample", () => {
+    expect(isStaleHint(quotaWith("stale", "none"))).toBe(true);
   });
 
-  it("is true after 15 minutes", () => {
-    expect(isStaleHint(Date.now() / 1000 - 16 * 60)).toBe(true);
+  it("is false while one account is aging", () => {
+    expect(isStaleHint(quotaWith("aging", "stale"))).toBe(false);
+  });
+
+  it("is false while one account is fresh", () => {
+    expect(isStaleHint(quotaWith("fresh", "stale"))).toBe(false);
+  });
+
+  it("is false without any account", () => {
+    expect(isStaleHint(quotaWith())).toBe(false);
   });
 });
 
@@ -64,17 +90,37 @@ describe("getQuota via argo", () => {
     expect(q.five_hour.utilization).toBe(8);
   });
 
-  it("treats a 2 h old argo payload as failed and shows the no-data error without the picker", async () => {
+  it("treats an argo payload with only stale accounts as failed, without the picker", async () => {
     const old = Date.now() - 2 * 3600_000;
     argoFetchMock.mockResolvedValue({
       latest: {
         receivedAt: new Date(old).toISOString(),
-        snapshot: { quota: { accounts: { iu: acct({ updated_at: old }) } } },
+        snapshot: {
+          quota: {
+            accounts: { iu: acct({ updated_at: old, freshness: "stale" }) },
+          },
+        },
       },
     });
     const q = await getQuota();
     expect("error" in q).toBe(true);
     expect(q.fetched_at).toBe(0);
+  });
+
+  it("keeps an argo payload while one account is aging", async () => {
+    argoFetchMock.mockResolvedValue(
+      overview({
+        iu: acct({ updated_at: Date.now() - 20 * 60_000, freshness: "aging" }),
+        me: acct({
+          updated_at: Date.now() - 2 * 3600_000,
+          freshness: "stale",
+        }),
+      }),
+    );
+    const q = await getQuota();
+    expect("error" in q).toBe(false);
+    if ("error" in q) return;
+    expect(q.accounts?.map((a) => a.id)).toEqual(["iu", "me"]);
   });
 
   it("returns the no-data error with fetched_at 0 when argo and the local picker are both down", async () => {

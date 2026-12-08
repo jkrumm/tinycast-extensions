@@ -35,8 +35,6 @@ export interface OverviewResponse {
   } | null;
 }
 
-export const STALE_HINT_SECONDS = 15 * 60;
-
 export const PRIMARY_ACCOUNT = "iu";
 
 function toMs(value: number | string | null | undefined): number | null {
