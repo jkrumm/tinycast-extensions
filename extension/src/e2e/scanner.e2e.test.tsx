@@ -318,8 +318,8 @@ describe("scanner view", () => {
     expect(items.some((row) => row.props.title === "Load the paper")).toBe(
       false,
     );
-    expect(items.some((row) => row.props.title === "Inbox unavailable")).toBe(
-      true,
+    expect(rowIn(r, "Inbox", "Inbox unavailable").props.subtitle).toBe(
+      "paper did not answer in time",
     );
   });
 });

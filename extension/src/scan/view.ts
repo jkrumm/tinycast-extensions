@@ -528,9 +528,16 @@ export function actionRows(scan: ScanState): ActionRow[] {
 }
 
 // A decision names a file the inbox lists; a name that could read as a flag, or
-// that has a path in it, gets no decision at all.
+// that has a path in it ("." and ".." too: the URL would resolve them), gets no
+// decision at all.
 export function decidable(name: string): boolean {
-  return name.length > 0 && !name.startsWith("-") && !name.includes("/");
+  return (
+    name.length > 0 &&
+    name !== "." &&
+    name !== ".." &&
+    !name.startsWith("-") &&
+    !name.includes("/")
+  );
 }
 
 function validStarts(starts: number[]): boolean {

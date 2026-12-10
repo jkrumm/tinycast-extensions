@@ -799,6 +799,8 @@ describe("reviewRows", () => {
   it.each([
     ["a name starting with a dash", "-rf.pdf"],
     ["a name with a slash", "inbox/x.pdf"],
+    ["the name dot", "."],
+    ["the name dot dot", ".."],
   ])("gives no decision actions for %s", (_name, name) => {
     const [row] = reviewRows(review(name, null));
     expect(row?.decisions).toEqual([]);

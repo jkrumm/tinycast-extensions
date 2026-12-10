@@ -7,6 +7,7 @@ import {
   parseInbox,
   parseScanCheck,
   parseScanState,
+  routeError,
   ScanCheck,
   ScanState,
 } from "./parse";
@@ -270,5 +271,10 @@ export const FIXTURES = {
 export const SILENT: ScanFixture = {
   scan: parseScanState(""),
   check: null,
-  inbox: parseInbox({ error: "paper did not answer in time" }),
+  inbox: {
+    ok: false,
+    message: routeError(
+      new Error('504: {"error":"paper did not answer in time"}'),
+    ),
+  },
 };
