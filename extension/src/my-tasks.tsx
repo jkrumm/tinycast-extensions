@@ -120,7 +120,6 @@ const SHORTCUTS_MARKDOWN = `
 
 ## Organisation
 - \`⌘U\` Priorität ändern _(hoch · mittel · niedrig · keine)_
-- \`⌘M\` Projekt wechseln
 
 ## Navigation & Suche
 - \`⌘P\` Filter-Dropdown öffnen
@@ -148,14 +147,12 @@ function ShortcutsHelp() {
 
 function TaskActions({
   task,
-  projects,
   onPatch,
   onRemove,
   onRefresh,
   onToggleDetail,
 }: {
   task: TickTickTask;
-  projects: TickTickProject[];
   onPatch: (changes: Partial<TickTickTask>) => void;
   onRemove: () => void;
   onRefresh: () => void;
@@ -234,23 +231,6 @@ function TaskActions({
       onPatch({ priority });
       toast.style = Toast.Style.Success;
       toast.title = `Priorität: ${priorityLabel(priority)}`;
-    } catch (e) {
-      toast.style = Toast.Style.Failure;
-      toast.title = "Fehler";
-      toast.message = String(e);
-    }
-  }
-
-  async function quickMoveToProject(projectId: string) {
-    const toast = await showToast({
-      style: Toast.Style.Animated,
-      title: "Verschieben…",
-    });
-    try {
-      await client.updateTask(task.id, { projectId });
-      onPatch({ projectId });
-      toast.style = Toast.Style.Success;
-      toast.title = "Verschoben";
     } catch (e) {
       toast.style = Toast.Style.Failure;
       toast.title = "Fehler";
@@ -344,21 +324,6 @@ function TaskActions({
             onAction={() => quickSetPriority(0)}
           />
         </ActionPanel.Submenu>
-        <ActionPanel.Submenu
-          title="Projekt Wechseln"
-          icon={Icon.List}
-          shortcut={{ modifiers: ["cmd"], key: "m" }}
-        >
-          {projects
-            .filter((p) => p.id !== task.projectId)
-            .map((p) => (
-              <Action
-                key={p.id}
-                title={p.name}
-                onAction={() => quickMoveToProject(p.id)}
-              />
-            ))}
-        </ActionPanel.Submenu>
       </ActionPanel.Section>
       <ActionPanel.Section>
         <Action
@@ -410,7 +375,6 @@ function taskDetailMarkdown(task: TickTickTask): string {
 function TaskItem({
   task,
   project,
-  projects,
   onPatch,
   onRemove,
   onRefresh,
@@ -418,7 +382,6 @@ function TaskItem({
 }: {
   task: TickTickTask;
   project: TickTickProject | undefined;
-  projects: TickTickProject[];
   onPatch: (changes: Partial<TickTickTask>) => void;
   onRemove: () => void;
   onRefresh: () => void;
@@ -473,7 +436,6 @@ function TaskItem({
       actions={
         <TaskActions
           task={task}
-          projects={projects}
           onPatch={onPatch}
           onRemove={onRemove}
           onRefresh={onRefresh}
@@ -591,7 +553,6 @@ export default function MyTasks() {
         key={task.id}
         task={task}
         project={projectMap[task.projectId]}
-        projects={projects}
         onPatch={(changes) => patchTask(task.id, changes)}
         onRemove={() => removeTask(task.id)}
         onRefresh={revalidate}

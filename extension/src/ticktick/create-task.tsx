@@ -147,15 +147,17 @@ export default function CreateTask({ task, onDone }: Props) {
 
       <Form.Separator />
 
-      <Form.Dropdown
-        id="projectId"
-        title="Projekt"
-        defaultValue={defaultProjectId}
-      >
-        {projectList.map((p) => (
-          <Form.Dropdown.Item key={p.id} value={p.id} title={p.name} />
-        ))}
-      </Form.Dropdown>
+      {!isEditing && (
+        <Form.Dropdown
+          id="projectId"
+          title="Projekt"
+          defaultValue={defaultProjectId}
+        >
+          {projectList.map((p) => (
+            <Form.Dropdown.Item key={p.id} value={p.id} title={p.name} />
+          ))}
+        </Form.Dropdown>
+      )}
 
       <Form.Dropdown
         id="priority"
