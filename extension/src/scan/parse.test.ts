@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseDecision,
   parseInbox,
   parseScanCheck,
   parseScanLog,
   parseScanState,
+  routeError,
 } from "./parse";
 
 const json = (value: unknown): string => JSON.stringify(value);
@@ -204,44 +206,48 @@ describe("parseScanCheck", () => {
 });
 
 describe("parseInbox", () => {
-  it("drops side files of a merged file and keeps the proposal", () => {
-    const inbox = parseInbox(
-      json({
-        ok: true,
-        waiting: [{ name: "a.pdf", path: "/x/a.pdf", size: 10, mtime: 1 }],
-        review: [
-          {
-            name: "b.pdf",
-            reason: "Two documents?",
-            proposal: {
-              kind: null,
-              date: null,
-              split: { documents: 2, ranges: ["1-3", "4"], starts: [4] },
-            },
-            sideOf: null,
+  const FILED = {
+    title: "Example",
+    issuer: "Example Insurance",
+    kind: "insurance",
+    date: "2026-01-02",
+    tags: [],
+    summary: "",
+    exists: true,
+  };
+
+  it("reads the route's body: drops side files of a pair, keeps the split proposal", () => {
+    const inbox = parseInbox({
+      waiting: [{ name: "a.pdf", mtime: 1 }],
+      review: [
+        {
+          name: "b.pdf",
+          mtime: 2,
+          reason: "Two documents?",
+          proposal: {
+            kind: null,
+            date: null,
+            split: { documents: 2, ranges: ["1-3", "4"], starts: [4] },
           },
-          {
-            name: "b-hinten.pdf",
-            reason: null,
-            proposal: null,
-            sideOf: "b.pdf",
-          },
-        ],
-        filed: [
-          {
-            title: "Example",
-            issuer: "Example Insurance",
-            kind: "insurance",
-            date: "2026-01-02",
-          },
-        ],
-        filedAsOf: 1700,
-        filedNote: null,
-      }),
-    );
+          sides: { fronts: ["b-vorne.pdf"], backs: ["b-hinten.pdf"] },
+          sideOf: null,
+        },
+        {
+          name: "b-hinten.pdf",
+          mtime: 2,
+          reason: null,
+          proposal: null,
+          sides: null,
+          sideOf: "b.pdf",
+        },
+      ],
+      done: [],
+      filed: [FILED],
+      filedAsOf: 1700,
+    });
     expect(inbox).toEqual({
       ok: true,
-      waiting: [{ name: "a.pdf", size: 10 }],
+      waiting: [{ name: "a.pdf", size: null }],
       review: [
         {
           name: "b.pdf",
@@ -265,17 +271,58 @@ describe("parseInbox", () => {
     });
   });
 
-  it("reads ok:false and a silent paper as a failure", () => {
+  it("reads an empty inbox", () => {
     expect(
-      parseInbox(json({ ok: false, message: "inbox not mounted" })),
+      parseInbox({ waiting: [], review: [], done: [], filed: [] }),
     ).toEqual({
-      ok: false,
-      message: "inbox not mounted",
+      ok: true,
+      waiting: [],
+      review: [],
+      filed: [],
+      filedAsOf: null,
+      filedNote: null,
     });
-    expect(parseInbox("")).toEqual({
-      ok: false,
-      message: "paper did not answer",
-    });
+  });
+
+  it.each([
+    ["an error body", { error: "paper is unavailable" }],
+    ["nothing", undefined],
+    ["a string", "<html>"],
+  ])("reads %s as a failure", (_name, body) => {
+    expect(parseInbox(body).ok).toBe(false);
+  });
+});
+
+describe("routeError", () => {
+  it("takes the route's error text from an HTTP error", () => {
+    expect(
+      routeError(new Error(`409: ${json({ error: "not in review" })}`)),
+    ).toBe("not in review");
+  });
+
+  it("names the status when the body has no error text", () => {
+    expect(routeError(new Error("502: <html>Bad Gateway</html>"))).toBe(
+      "Argo answered 502",
+    );
+  });
+
+  it("keeps another error's message and names a timeout", () => {
+    expect(routeError(new Error("fetch failed"))).toBe("fetch failed");
+    const aborted = new Error("This operation was aborted");
+    aborted.name = "AbortError";
+    expect(routeError(aborted)).toBe("Argo did not answer");
+  });
+});
+
+describe("parseDecision", () => {
+  it("reads the route's message", () => {
+    expect(
+      parseDecision({ message: "Decided", name: "a--single.pdf" }),
+    ).toEqual({ ok: true, message: "Decided" });
+  });
+
+  it("fails without a message", () => {
+    expect(parseDecision(undefined).ok).toBe(false);
   });
 });
 

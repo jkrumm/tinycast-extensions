@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isValidElement, ReactNode } from "react";
+import { isValidElement, ReactElement, ReactNode } from "react";
 import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import { ActionPanel, List } from "@raycast/api";
 import { assertNoBadSubstrings, renderCommand, waitFor } from "./render";
 import { FIXTURES, SILENT, ScanFixture } from "../scan/fixtures";
 
-// Only the impure paper calls are mocked: the view runs on the fixtures.
+// Only the impure calls are mocked: the view runs on the fixtures.
 const state = vi.hoisted(() => ({
   fixture: null as unknown as ScanFixture,
+  runFlowAction: vi.fn(),
 }));
 
 vi.mock("../scan/view-run", () => ({
@@ -16,7 +17,7 @@ vi.mock("../scan/view-run", () => ({
   loadInbox: () => Promise.resolve(state.fixture.inbox),
   loadLog: () => Promise.resolve({ ok: true, lines: ["scan started"] }),
   runAction: vi.fn(),
-  runFlowAction: vi.fn(),
+  runFlowAction: state.runFlowAction,
 }));
 
 import Scanner from "../scanner";
@@ -34,6 +35,15 @@ function actionTitles(node: ReactNode): string[] {
       ? [props.title]
       : [];
   return [...own, ...actionTitles(props.children)];
+}
+
+// The elements of an ActionPanel with that title.
+function elements(node: ReactNode, title: string): ReactElement[] {
+  if (Array.isArray(node))
+    return node.flatMap((child) => elements(child, title));
+  if (!isValidElement(node)) return [];
+  const props = node.props as { title?: unknown; children?: ReactNode };
+  return props.title === title ? [node] : elements(props.children, title);
 }
 
 let renderer: ReactTestRenderer | null = null;
@@ -257,13 +267,40 @@ describe("scanner view", () => {
       "Waiting in the inbox",
       "scan-2026-01-02-101500.pdf",
     );
-    expect(waiting.props.accessories).toEqual([{ text: "2.3 MB" }]);
+    // Argo's inbox route sends no size: no accessory rather than "0 B".
+    expect(waiting.props.accessories).toEqual([]);
 
     const filed = items.find(
       (row) => row.props.title === "Example Insurance policy 2026",
     );
     expect(filed!.props.subtitle).toBe("Example Insurance · insurance");
     assertNoBadSubstrings(textOf(items), "review, waiting and filed");
+  });
+
+  it("sends a review decision as the route request, never a paper call", async () => {
+    state.runFlowAction.mockResolvedValue({ ok: true, message: "Decided" });
+    const r = await mount(FIXTURES.reviewWaitingFiled);
+    const review = rowIn(
+      r,
+      "Needs your decision",
+      "scan-2026-01-03-090000.pdf",
+    );
+    const [proposed] = elements(
+      review.props.actions,
+      "File as Proposed (5 Documents)",
+    );
+
+    await (proposed!.props as { onAction: () => Promise<void> }).onAction();
+
+    expect(state.runFlowAction).toHaveBeenCalledWith({
+      id: "decide-split",
+      title: "File as Proposed (5 Documents)",
+      request: {
+        method: "POST",
+        path: "/paper/inbox/scan-2026-01-03-090000.pdf/decide",
+        body: { split: "9,10,12,14" },
+      },
+    });
   });
 
   it("shows one failed row and the way out when paper did not answer", async () => {

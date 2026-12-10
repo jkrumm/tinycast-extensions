@@ -1,10 +1,10 @@
-// The scan view's data: what `paper scan status`, `paper scan check`,
-// `paper inbox list` and `paper scan log` print, read back defensively. Pure.
-// The scan flow and the inbox live in paper; this file only types what the
-// view shows. A missing line, a line that is not JSON or an `ok:false` answer
-// carries paper's message; a malformed field falls back, never throws.
+// The scan view's data, read back defensively. Pure. `paper scan status`, `paper
+// scan check` and `paper scan log` print JSON lines; the inbox list and the
+// review decisions are Argo's document routes (`/paper/inbox`). The scan flow and
+// the inbox live in paper; this file only types what the view shows. A failure
+// carries the source's message; a malformed field falls back, never throws.
 
-import { PAPER_SILENT, parseJsonLine } from "../paper/result";
+import { PAPER_SILENT, parseJsonLine, PaperResult } from "../paper/result";
 
 type Fields = Record<string, unknown>;
 
@@ -63,9 +63,10 @@ export interface ScanCheck {
   feeder: string | null;
 }
 
+// `size` is null when Argo's inbox route does not send it.
 export interface InboxFile {
   name: string;
-  size: number;
+  size: number | null;
 }
 
 export interface ReviewSplit {
@@ -233,15 +234,37 @@ function parseReview(raw: Fields): ReviewFile | null {
   };
 }
 
-// `paper inbox list`: one JSON line. The review rows drop the side files.
-export function parseInbox(stdout: string): InboxState {
-  const value = parseJsonLine(stdout);
-  if (value?.ok !== true) return { ok: false, message: failure(value) };
+export const ARGO_SILENT = "Argo did not answer";
+const ARGO_UNREADABLE = "Argo answered without an inbox";
+
+// `argoFetch` throws `Error("<status>: <body>")` on an HTTP error, and the
+// document routes answer `{error}`. A status without that text, a timeout and a
+// failed connection still say something.
+export function routeError(error: unknown): string {
+  if (!(error instanceof Error)) return ARGO_SILENT;
+  if (error.name === "AbortError") return ARGO_SILENT;
+  const http = /^(\d{3}): ([\s\S]*)$/.exec(error.message);
+  if (!http) return error.message || ARGO_SILENT;
+  const [, status, raw = ""] = http;
+  try {
+    const body: unknown = JSON.parse(raw);
+    if (isFields(body) && text(body.error)) return text(body.error);
+  } catch {
+    // not JSON: only the status is worth showing
+  }
+  return `Argo answered ${status}`;
+}
+
+// `GET /paper/inbox`: the route's body. The review rows drop the side files.
+export function parseInbox(value: unknown): InboxState {
+  if (!isFields(value) || !Array.isArray(value.review)) {
+    return { ok: false, message: ARGO_UNREADABLE };
+  }
   return {
     ok: true,
     waiting: records(value.waiting).flatMap((item) => {
       const name = text(item.name);
-      return name ? [{ name, size: finite(item.size) ?? 0 }] : [];
+      return name ? [{ name, size: finite(item.size) }] : [];
     }),
     review: records(value.review).flatMap((item) => {
       const file = parseReview(item);
@@ -256,6 +279,14 @@ export function parseInbox(stdout: string): InboxState {
     filedAsOf: finite(value.filedAsOf),
     filedNote: text(value.filedNote) || null,
   };
+}
+
+// `POST /paper/inbox/{name}/decide`: `{message, name}`, as the view's result.
+export function parseDecision(value: unknown): PaperResult {
+  const message = isFields(value) ? text(value.message) : "";
+  return message
+    ? { ok: true, message }
+    : { ok: false, message: "Argo answered without a result" };
 }
 
 // `paper scan log --lines N`: the last lines of the scan log.

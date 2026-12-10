@@ -436,7 +436,9 @@ export default function Scanner() {
               key={file.name}
               title={file.name}
               icon={Icon.Document}
-              accessories={[{ text: sizeText(file.size) }]}
+              accessories={
+                file.size === null ? [] : [{ text: sizeText(file.size) }]
+              }
               actions={
                 <ActionPanel>
                   <Action.CopyToClipboard

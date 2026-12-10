@@ -27,12 +27,21 @@ const SPLIT_TAG_LIMIT = 40;
 const MAX_SPLIT_STARTS = 50;
 const FILED_LIMIT = 8;
 
-export interface ViewAction {
+// A review decision's call: one of Argo's document routes, never a paper verb.
+export interface DecideRequest {
+  method: "POST";
+  path: string;
+  body: { single: true } | { split: string };
+}
+
+// A flow action runs paper (`args`); a decision carries a `request`.
+export type ViewAction = {
   id: string;
   title: string;
-  args: string[];
   confirm?: "discard" | "attention" | "submit";
-}
+} & (
+  { args: string[]; request?: never } | { args?: never; request: DecideRequest }
+);
 
 // Ids paper may offer, each with the one call the view makes for it.
 const SCAN_MODE_BY_ID = new Map<string, ScanMode>([
@@ -518,8 +527,8 @@ export function actionRows(scan: ScanState): ActionRow[] {
   });
 }
 
-// The argument of a decision is a file name paper prints; a name that could
-// read as a flag, or that has a path in it, gets no decision at all.
+// A decision names a file the inbox lists; a name that could read as a flag, or
+// that has a path in it, gets no decision at all.
 export function decidable(name: string): boolean {
   return name.length > 0 && !name.startsWith("-") && !name.includes("/");
 }
@@ -559,6 +568,11 @@ function decisionsFor(
   proposal: ReviewProposal | null,
 ): ViewAction[] {
   if (!decidable(name)) return [];
+  const decide = (body: DecideRequest["body"]): DecideRequest => ({
+    method: "POST",
+    path: `/paper/inbox/${encodeURIComponent(name)}/decide`,
+    body,
+  });
   const split = proposal?.split ?? null;
   const proposed: ViewAction[] =
     split && validStarts(split.starts)
@@ -566,7 +580,7 @@ function decisionsFor(
           {
             id: "decide-split",
             title: `File as Proposed (${split.starts.length + 1} Documents)`,
-            args: ["inbox", "decide", name, "--split", split.starts.join(",")],
+            request: decide({ split: split.starts.join(",") }),
           },
         ]
       : [];
@@ -575,12 +589,12 @@ function decisionsFor(
     {
       id: "decide-single",
       title: "File as One Document",
-      args: ["inbox", "decide", name, "--single"],
+      request: decide({ single: true }),
     },
   ];
 }
 
-// The files held in review/, each with its reason and the decisions paper accepts.
+// The files held in review/, each with its reason and the decisions the route accepts.
 export function reviewRows(inbox: InboxState | undefined): ReviewRow[] {
   if (!inbox?.ok) return [];
   return inbox.review.map((file) => ({

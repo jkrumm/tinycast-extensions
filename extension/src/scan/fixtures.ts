@@ -27,9 +27,12 @@ const FEEDER_EMPTY = parseScanCheck(
     feeder: "ScannerAdfEmpty",
   }),
 );
-const EMPTY_INBOX = parseInbox(
-  JSON.stringify({ ok: true, waiting: [], review: [], done: [], filed: [] }),
-);
+const EMPTY_INBOX = parseInbox({
+  waiting: [],
+  review: [],
+  done: [],
+  filed: [],
+});
 
 const IDLE_ACTIONS = [
   {
@@ -192,76 +195,65 @@ const attention: ScanFixture = {
 const reviewWaitingFiled: ScanFixture = {
   scan: scanLine({ actions: IDLE_ACTIONS }),
   check: FEEDER_EMPTY,
-  inbox: parseInbox(
-    JSON.stringify({
-      ok: true,
-      waiting: [
-        {
-          name: "scan-2026-01-02-101500.pdf",
-          path: "/Example/Inbox/scan-2026-01-02-101500.pdf",
-          size: 2_400_000,
-          mtime: NOW - 60_000,
-        },
-      ],
-      review: [
-        {
-          name: "scan-2026-01-03-090000.pdf",
-          path: "/Example/Inbox/review/scan-2026-01-03-090000.pdf",
-          mtime: NOW - 300_000,
-          why: "Two documents in one scan?",
-          reason: "Two documents in one scan?",
-          proposal: {
-            kind: "invoice",
-            date: "2026-01-03",
-            split: {
-              documents: 5,
-              ranges: ["1-8", "9", "10-11", "12-13", "14"],
-              starts: [9, 10, 12, 14],
-            },
+  inbox: parseInbox({
+    waiting: [
+      {
+        name: "scan-2026-01-02-101500.pdf",
+        mtime: NOW - 60_000,
+      },
+    ],
+    review: [
+      {
+        name: "scan-2026-01-03-090000.pdf",
+        mtime: NOW - 300_000,
+        reason: "Two documents in one scan?",
+        proposal: {
+          kind: "invoice",
+          date: "2026-01-03",
+          split: {
+            documents: 5,
+            ranges: ["1-8", "9", "10-11", "12-13", "14"],
+            starts: [9, 10, 12, 14],
           },
-          sides: null,
-          sideOf: null,
         },
-        {
-          name: "scan-2026-01-03-090000-hinten.pdf",
-          path: "/Example/Inbox/review/scan-2026-01-03-090000-hinten.pdf",
-          mtime: NOW - 300_000,
-          why: null,
-          reason: null,
-          proposal: null,
-          sides: null,
-          sideOf: "scan-2026-01-03-090000.pdf",
+        sides: {
+          fronts: ["scan-2026-01-03-090000-vorne.pdf"],
+          backs: ["scan-2026-01-03-090000-hinten.pdf"],
         },
-      ],
-      done: [],
-      filed: [
-        {
-          title: "Example Insurance policy 2026",
-          issuer: "Example Insurance",
-          kind: "insurance",
-          date: "2026-01-02",
-          tags: [],
-          summary: "",
-          exists: true,
-          path: "/Example/Dokumente/insurance/policy-2026.pdf",
-          notePath: "/Example/Brain/Areas/Documents/2026/policy-2026.md",
-        },
-        {
-          title: "Example Utility bill January",
-          issuer: "Example Utility",
-          kind: "bill",
-          date: "2026-01-04",
-          tags: [],
-          summary: "",
-          exists: false,
-          path: "/Example/Dokumente/bills/january.pdf",
-          notePath: "/Example/Brain/Areas/Documents/2026/january.md",
-        },
-      ],
-      filedAsOf: NOW - 3_600_000,
-      filedNote: null,
-    }),
-  ),
+        sideOf: null,
+      },
+      {
+        name: "scan-2026-01-03-090000-hinten.pdf",
+        mtime: NOW - 300_000,
+        reason: null,
+        proposal: null,
+        sides: null,
+        sideOf: "scan-2026-01-03-090000.pdf",
+      },
+    ],
+    done: [],
+    filed: [
+      {
+        title: "Example Insurance policy 2026",
+        issuer: "Example Insurance",
+        kind: "insurance",
+        date: "2026-01-02",
+        tags: [],
+        summary: "",
+        exists: true,
+      },
+      {
+        title: "Example Utility bill January",
+        issuer: "Example Utility",
+        kind: "bill",
+        date: "2026-01-04",
+        tags: [],
+        summary: "",
+        exists: false,
+      },
+    ],
+    filedAsOf: NOW - 3_600_000,
+  }),
 };
 
 export const FIXTURES = {
@@ -273,9 +265,10 @@ export const FIXTURES = {
   reviewWaitingFiled,
 };
 
-// paper printed nothing readable: the view shows one failure row.
+// paper printed nothing readable and Argo answered an error: the view shows one
+// failure row for each.
 export const SILENT: ScanFixture = {
   scan: parseScanState(""),
   check: null,
-  inbox: parseInbox(""),
+  inbox: parseInbox({ error: "paper did not answer in time" }),
 };

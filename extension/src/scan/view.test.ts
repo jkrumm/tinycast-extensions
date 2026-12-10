@@ -94,9 +94,7 @@ const EMPTY_FEEDER: ScanCheck = parseScanCheck(
 const LOADED: ScanCheck = parseScanCheck(
   JSON.stringify({ ok: true, message: "Ready", feeder: "ScannerAdfLoaded" }),
 );
-const NO_INBOX = parseInbox(
-  JSON.stringify({ ok: true, waiting: [], review: [], filed: [] }),
-);
+const NO_INBOX = parseInbox({ waiting: [], review: [], done: [], filed: [] });
 
 const stepsOf = (steps: ReturnType<typeof journey>) =>
   steps.map((s) => [s.id, s.state, s.subtitle, s.tag ?? null]);
@@ -317,17 +315,14 @@ describe("journey", () => {
   });
 
   it("says the pipeline has files waiting in the inbox", () => {
-    const inbox = parseInbox(
-      JSON.stringify({
-        ok: true,
-        waiting: [
-          { name: "a.pdf", size: 1 },
-          { name: "b.pdf", size: 2 },
-        ],
-        review: [],
-        filed: [],
-      }),
-    );
+    const inbox = parseInbox({
+      waiting: [
+        { name: "a.pdf", mtime: 1 },
+        { name: "b.pdf", mtime: 2 },
+      ],
+      review: [],
+      filed: [],
+    });
     const steps = journey(IDLE, EMPTY_FEEDER, inbox, NOW);
     expect(steps[3]).toMatchObject({
       id: "filing",
@@ -696,14 +691,11 @@ describe("reviewRows", () => {
     proposal: unknown,
     reason: string | null = "Two documents?",
   ) =>
-    parseInbox(
-      JSON.stringify({
-        ok: true,
-        waiting: [],
-        filed: [],
-        review: [{ name, reason, proposal }],
-      }),
-    );
+    parseInbox({
+      waiting: [],
+      filed: [],
+      review: [{ name, reason, proposal }],
+    });
 
   it("offers the proposed split and the single document with the decided names", () => {
     const [row] = reviewRows(
@@ -724,18 +716,20 @@ describe("reviewRows", () => {
         {
           id: "decide-split",
           title: "File as Proposed (5 Documents)",
-          args: [
-            "inbox",
-            "decide",
-            "scan-2026-01-03-090000.pdf",
-            "--split",
-            "9,10,12,14",
-          ],
+          request: {
+            method: "POST",
+            path: "/paper/inbox/scan-2026-01-03-090000.pdf/decide",
+            body: { split: "9,10,12,14" },
+          },
         },
         {
           id: "decide-single",
           title: "File as One Document",
-          args: ["inbox", "decide", "scan-2026-01-03-090000.pdf", "--single"],
+          request: {
+            method: "POST",
+            path: "/paper/inbox/scan-2026-01-03-090000.pdf/decide",
+            body: { single: true },
+          },
         },
       ],
     });
@@ -795,6 +789,13 @@ describe("reviewRows", () => {
     expect(row?.decisions.map((d) => d.id)).toEqual(["decide-single"]);
   });
 
+  it("encodes the name into the route path", () => {
+    const [row] = reviewRows(review("Example scan #1?.pdf", null));
+    expect(row?.decisions[0]?.request?.path).toBe(
+      "/paper/inbox/Example%20scan%20%231%3F.pdf/decide",
+    );
+  });
+
   it.each([
     ["a name starting with a dash", "-rf.pdf"],
     ["a name with a slash", "inbox/x.pdf"],
@@ -810,9 +811,7 @@ describe("reviewRows", () => {
 
 describe("filed rows and title", () => {
   const inbox = (filed: unknown[], extra: Record<string, unknown> = {}) =>
-    parseInbox(
-      JSON.stringify({ ok: true, waiting: [], review: [], filed, ...extra }),
-    );
+    parseInbox({ waiting: [], review: [], filed, ...extra });
 
   it("shows each document with its issuer, kind and date, up to the limit", () => {
     const rows = filedRows(
@@ -871,14 +870,11 @@ describe("poll rhythm", () => {
   });
 
   it("polls the inbox fast while files wait or a submit just succeeded", () => {
-    const waiting = parseInbox(
-      JSON.stringify({
-        ok: true,
-        waiting: [{ name: "a.pdf", size: 1 }],
-        review: [],
-        filed: [],
-      }),
-    );
+    const waiting = parseInbox({
+      waiting: [{ name: "a.pdf", mtime: 1 }],
+      review: [],
+      filed: [],
+    });
     const submitted = scanWith({
       lastResult: {
         at: NOW - 5 * MIN,
