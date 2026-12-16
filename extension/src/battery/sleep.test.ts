@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   Exec,
   NO_ADMIN,
-  parseAdmin,
   parseSleepDisabled,
   readSleepControl,
   setSleepDisabled,
@@ -36,19 +35,30 @@ describe("parseSleepDisabled", () => {
   });
 });
 
-describe("parseAdmin", () => {
-  it("matches the admin group as a whole word", () => {
-    expect(parseAdmin("staff everyone admin localaccounts\n")).toBe(true);
-    expect(parseAdmin("staff everyone _lpadmin localaccounts\n")).toBe(false);
-    expect(parseAdmin("")).toBe(false);
-  });
-});
-
 describe("readSleepControl", () => {
+  it("asks the directory, not the process, about admin", async () => {
+    const { run, calls } = fakeExec({
+      "/usr/bin/pmset": PMSET(1),
+      "/usr/sbin/dseditgroup": "yes jk is a member of admin\n",
+    });
+    expect(await readSleepControl(run, "jk")).toEqual({
+      sleepDisabled: true,
+      admin: true,
+    });
+    expect(calls).toContainEqual([
+      "/usr/sbin/dseditgroup",
+      "-o",
+      "checkmember",
+      "-m",
+      "jk",
+      "admin",
+    ]);
+  });
+
   it("degrades to unreadable and no admin when the tools fail", async () => {
     const { run } = fakeExec({
       "/usr/bin/pmset": new Error("boom"),
-      "/usr/bin/id": new Error("boom"),
+      "/usr/sbin/dseditgroup": new Error("boom"),
     });
     expect(await readSleepControl(run)).toEqual({
       sleepDisabled: null,
@@ -61,7 +71,7 @@ describe("setSleepDisabled", () => {
   it("raises no dialog without admin rights", async () => {
     const { run, calls } = fakeExec({
       "/usr/bin/pmset": PMSET(0),
-      "/usr/bin/id": "staff everyone\n",
+      "/usr/sbin/dseditgroup": new Error("no jk is NOT a member of admin"),
     });
     await expect(setSleepDisabled(true, run)).rejects.toThrow(NO_ADMIN);
     expect(calls.some(([file]) => file === "/usr/bin/osascript")).toBe(false);
@@ -70,7 +80,7 @@ describe("setSleepDisabled", () => {
   it("runs pmset through the admin dialog", async () => {
     const { run, calls } = fakeExec({
       "/usr/bin/pmset": PMSET(1),
-      "/usr/bin/id": "staff admin\n",
+      "/usr/sbin/dseditgroup": "yes jk is a member of admin\n",
       "/usr/bin/osascript": "",
     });
     await setSleepDisabled(false, run);
@@ -84,7 +94,7 @@ describe("setSleepDisabled", () => {
   it("reports a dismissed dialog as Cancelled", async () => {
     const { run } = fakeExec({
       "/usr/bin/pmset": PMSET(0),
-      "/usr/bin/id": "admin\n",
+      "/usr/sbin/dseditgroup": "yes jk is a member of admin\n",
       "/usr/bin/osascript": new Error("execution error: User canceled. (-128)"),
     });
     await expect(setSleepDisabled(true, run)).rejects.toThrow("Cancelled");

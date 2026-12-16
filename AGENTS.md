@@ -578,8 +578,9 @@ The
   (`battery/parse.ts`). `~/.config/batt/pause-until` for the auto-reset
   pause state. Limit changes shell out to
   `~/SourceRoot/dotfiles/launcher/battery-limit.sh`. The sleep switch
-  (`battery/sleep.ts`) reads `SleepDisabled` from `pmset -g` and the admin
-  group from `id -Gn`; flipping it runs `pmset -a disablesleep 0|1` through
+  (`battery/sleep.ts`) reads `SleepDisabled` from `pmset -g` and admin
+  membership from `dseditgroup -o checkmember` (the directory, not the
+  process: Tinycast predates a temporary grant); flipping it runs `pmset -a disablesleep 0|1` through
   `osascript … with administrator privileges` (the password dialog), refused
   up front without admin rights — the MDM grants admin only temporarily.
   `disablesleep 1` is the one switch that keeps a closed, undocked lid awake,

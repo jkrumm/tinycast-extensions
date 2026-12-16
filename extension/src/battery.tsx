@@ -89,6 +89,10 @@ async function applySleep(disabled: boolean): Promise<void> {
       ? "Sleep off: stays awake with the lid closed"
       : "Sleep back on";
   } catch (e) {
+    if (e instanceof Error && e.message === "Cancelled") {
+      await toast.hide();
+      return;
+    }
     toast.style = Toast.Style.Failure;
     toast.title = "Sleep setting unchanged";
     toast.message = e instanceof Error ? e.message : String(e);

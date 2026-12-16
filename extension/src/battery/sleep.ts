@@ -4,12 +4,15 @@
 // checks the admin group before it raises the password dialog.
 
 import { execFile } from "child_process";
+import { userInfo } from "os";
 
 export interface SleepControl {
   // `pmset -g` SleepDisabled: true = never sleeps, lid closed or on battery
   // included; null = unreadable.
   sleepDisabled: boolean | null;
-  // In the admin group: the macOS password dialog can grant root.
+  // In the admin group per the directory: the macOS password dialog can grant
+  // root. Not `id -Gn`, which answers for the calling process — a Tinycast
+  // started before Self Service granted admin would miss it.
   admin: boolean;
 }
 
@@ -35,21 +38,22 @@ export function parseSleepDisabled(pmset: string): boolean | null {
   return match ? match[1] === "1" : null;
 }
 
-export function parseAdmin(groups: string): boolean {
-  return groups.trim().split(/\s+/).includes("admin");
-}
+// `dseditgroup -o checkmember` exits 0 only for a member.
+const isAdmin = (run: Exec, user: string): Promise<boolean> =>
+  run("/usr/sbin/dseditgroup", ["-o", "checkmember", "-m", user, "admin"]).then(
+    () => true,
+    () => false,
+  );
 
 export async function readSleepControl(
   run: Exec = exec,
+  user: string = userInfo().username,
 ): Promise<SleepControl> {
-  const [pmset, groups] = await Promise.all([
+  const [pmset, admin] = await Promise.all([
     run("/usr/bin/pmset", ["-g"]).catch(() => ""),
-    run("/usr/bin/id", ["-Gn"]).catch(() => ""),
+    isAdmin(run, user),
   ]);
-  return {
-    sleepDisabled: parseSleepDisabled(pmset),
-    admin: parseAdmin(groups),
-  };
+  return { sleepDisabled: parseSleepDisabled(pmset), admin };
 }
 
 // Raises the macOS admin password dialog. Rejects with NO_ADMIN before any
