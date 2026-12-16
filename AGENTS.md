@@ -29,7 +29,7 @@ extension/
     claude-usage.tsx      command — Claude usage Detail: working account, pool + per-account weekly pace, lane routing, Sessions health, spend
     claude-usage-menu-bar.tsx command — Claude working account + status mark, accounts, routing, Sessions health, spend; menu bar (2m interval)
     netgear.tsx           command — Netgear MR2100 status + actions + sub-views
-    battery.tsx            command — MacBook charge/health + charge-limit control
+    battery.tsx            command — MacBook charge/health + charge-limit control + the sleep switch
     speed-test.tsx          command — networkQuality speed/latency/data-used + history
     van-power.tsx           command — Van Power: Ective battery + Victron solar over BLE, 72 h charts
     shortcuts.tsx           command — List of every global hotkey, launcher alias and favorite (Enter launches it), read live from Tinycast's defaults
@@ -76,7 +76,7 @@ extension/
                            → client input, created-profile lookup), fake-router (in-process M2
                            fake for tests and click-testing), test-helpers (shared
                            flows/watchdog test fakes)
-    battery/               feature code: collect (batt + ioreg), parse (pure), types
+    battery/               feature code: collect (batt + ioreg), parse (pure), types, sleep (pmset disablesleep + admin check)
     speed-test/             feature code: run (networkQuality), parse (pure), types, fixtures
     shortcuts/              feature code: load (defaults export + app scan + manifest + keyboard layout +
                            launch, the impure bit), parse (pure: plist XML → hotkeys/aliases/favorites/
@@ -577,7 +577,13 @@ The
   the real device tree make plutil's JSON conversion fail outright
   (`battery/parse.ts`). `~/.config/batt/pause-until` for the auto-reset
   pause state. Limit changes shell out to
-  `~/SourceRoot/dotfiles/launcher/battery-limit.sh`.
+  `~/SourceRoot/dotfiles/launcher/battery-limit.sh`. The sleep switch
+  (`battery/sleep.ts`) reads `SleepDisabled` from `pmset -g` and the admin
+  group from `id -Gn`; flipping it runs `pmset -a disablesleep 0|1` through
+  `osascript … with administrator privileges` (the password dialog), refused
+  up front without admin rights — the MDM grants admin only temporarily.
+  `disablesleep 1` is the one switch that keeps a closed, undocked lid awake,
+  and it holds on battery too.
 - **Speed Test** — `/usr/bin/networkQuality` (`speed-test/run.ts`), quick
   (`-c -M 4 -u`, download-only, ~4s/~15MB) or full (`-c`, ~10-20s/~170MB).
   Last 20 results persisted in `LocalStorage`.

@@ -16,6 +16,12 @@ import { useCachedPromise } from "@raycast/utils";
 import { useMemo } from "react";
 import { collectBatterySnapshot } from "./battery/collect";
 import { metricsImage, panelImage } from "./battery/heroes";
+import {
+  SleepControl,
+  readSleepControl,
+  setSleepDisabled,
+  sleepLine,
+} from "./battery/sleep";
 import { BatterySnapshot } from "./battery/types";
 import {
   Stamped,
@@ -71,10 +77,29 @@ function currentCapPercent(status: BatterySnapshot["status"]): number {
     : 100;
 }
 
+async function applySleep(disabled: boolean): Promise<void> {
+  const toast = await showToast({
+    style: Toast.Style.Animated,
+    title: disabled ? "Turning sleep off…" : "Turning sleep back on…",
+  });
+  try {
+    await setSleepDisabled(disabled);
+    toast.style = Toast.Style.Success;
+    toast.title = disabled
+      ? "Sleep off: stays awake with the lid closed"
+      : "Sleep back on";
+  } catch (e) {
+    toast.style = Toast.Style.Failure;
+    toast.title = "Sleep setting unchanged";
+    toast.message = e instanceof Error ? e.message : String(e);
+  }
+}
+
 function renderMarkdown(
   data: Stamped<BatterySnapshot> | undefined,
   error: unknown,
   isLoading: boolean,
+  sleep: SleepControl | undefined,
 ): string {
   if (!data) return "Loading…";
   const snapshot = data.data;
@@ -99,6 +124,8 @@ function renderMarkdown(
     );
   }
 
+  if (sleep) lines.push("", sleepLine(sleep));
+
   // Kept last so it never shifts the hero images above.
   const updating = updatingLine({ fetchedAt: data.fetchedAt, isLoading });
   if (updating) lines.push("", updating);
@@ -112,7 +139,22 @@ export default function Battery() {
     [],
     { keepPreviousData: true, onError: () => {} },
   );
+  const { data: sleep, revalidate: revalidateSleep } = useCachedPromise(
+    () => readSleepControl(),
+    [],
+    { keepPreviousData: true },
+  );
   const { push } = useNavigation();
+
+  function refresh() {
+    revalidate();
+    revalidateSleep();
+  }
+
+  async function changeSleep(disabled: boolean) {
+    await applySleep(disabled);
+    revalidateSleep();
+  }
 
   async function quickLimit(cap: number) {
     try {
@@ -125,8 +167,8 @@ export default function Battery() {
 
   const currentCap = data ? currentCapPercent(data.data.status) : null;
   const markdown = useMemo(
-    () => renderMarkdown(data, error, isLoading),
-    [data, error, isLoading],
+    () => renderMarkdown(data, error, isLoading, sleep),
+    [data, error, isLoading, sleep],
   );
 
   return (
@@ -154,11 +196,31 @@ export default function Battery() {
               onAction={() => quickLimit(100)}
             />
           )}
+          {sleep?.sleepDisabled === true ? (
+            <Action
+              title="Turn Sleep Back on"
+              icon={Icon.Moon}
+              onAction={() => changeSleep(false)}
+            />
+          ) : (
+            <Action
+              title="Stay Awake with Lid Closed"
+              icon={Icon.Sun}
+              onAction={() => changeSleep(true)}
+            />
+          )}
+          {sleep && !sleep.admin && (
+            <Action.Open
+              title="Open Self Service"
+              icon={Icon.Lock}
+              target="/Applications/Self Service.app"
+            />
+          )}
           <Action
             title="Refresh"
             icon={Icon.ArrowClockwise}
             shortcut={Keyboard.Shortcut.Common.Refresh}
-            onAction={revalidate}
+            onAction={refresh}
           />
         </ActionPanel>
       }

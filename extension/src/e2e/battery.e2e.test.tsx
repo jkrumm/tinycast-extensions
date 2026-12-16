@@ -9,10 +9,16 @@ import {
   imageSvg,
 } from "./render";
 import { BatterySnapshot } from "../battery/types";
+import type { SleepControl } from "../battery/sleep";
 
 const collectMock = vi.fn<() => Promise<BatterySnapshot>>();
 vi.mock("../battery/collect", () => ({
   collectBatterySnapshot: () => collectMock(),
+}));
+const sleepMock = vi.fn<() => Promise<SleepControl>>();
+vi.mock("../battery/sleep", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../battery/sleep")>()),
+  readSleepControl: () => sleepMock(),
 }));
 
 import Battery from "../battery";
@@ -47,6 +53,8 @@ const snapshot: BatterySnapshot = {
 describe("battery command", () => {
   beforeEach(() => {
     collectMock.mockReset();
+    sleepMock.mockReset();
+    sleepMock.mockResolvedValue({ sleepDisabled: false, admin: false });
   });
 
   it("renders the live snapshot without a stale-data banner", async () => {
@@ -66,6 +74,27 @@ describe("battery command", () => {
     expect(markdown).not.toContain("|");
     expect(markdown).not.toContain("Battery data unavailable");
     assertNoBadSubstrings(markdown, "battery live snapshot");
+  });
+
+  it("shows the sleep switch and the missing admin rights", async () => {
+    collectMock.mockResolvedValue(snapshot);
+    sleepMock.mockResolvedValue({ sleepDisabled: true, admin: false });
+    const renderer = await renderCommand(<Battery />);
+    await waitFor(() =>
+      String(renderer.root.findByType(Detail).props.markdown).includes(
+        "Sleep off",
+      ),
+    );
+    const markdown = renderer.root.findByType(Detail).props.markdown as string;
+    expect(markdown).toContain(
+      "**Sleep off**: stays awake with the lid closed, on battery too · admin rights: none right now",
+    );
+    const titles = renderer.root
+      .findAllByType(Action)
+      .map((a) => a.props.title);
+    expect(titles).toContain("Turn Sleep Back on");
+    expect(titles).not.toContain("Stay Awake with Lid Closed");
+    assertNoBadSubstrings(markdown, "battery sleep line");
   });
 
   it("shows the offline banner over cached data when a refresh fails", async () => {
