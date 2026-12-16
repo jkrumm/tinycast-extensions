@@ -20,7 +20,6 @@ import {
   SleepControl,
   readSleepControl,
   setSleepDisabled,
-  sleepLine,
 } from "./battery/sleep";
 import { BatterySnapshot } from "./battery/types";
 import {
@@ -117,9 +116,10 @@ function renderMarkdown(
   lines.push("", `![Battery](${panelImage(snapshot)})`);
 
   // No Detail.Metadata sidebar: the panel carries charge, state, watts, limit,
-  // health and cycles, the metrics row voltage, temperature and adapter —
+  // health and cycles, the metrics row voltage, temperature, adapter and the
+  // sleep switch —
   // every number once, so no table.
-  lines.push("", `![Metrics](${metricsImage(snapshot)})`);
+  lines.push("", `![Metrics](${metricsImage(snapshot, sleep)})`);
   if (snapshot.pauseUntilEpoch) {
     const until = new Date(snapshot.pauseUntilEpoch * 1000);
     lines.push(
@@ -127,8 +127,6 @@ function renderMarkdown(
       `_Daily auto-reset paused until ${until.toLocaleDateString("de-DE", { day: "numeric", month: "long" })}._`,
     );
   }
-
-  if (sleep) lines.push("", sleepLine(sleep));
 
   // Kept last so it never shifts the hero images above.
   const updating = updatingLine({ fetchedAt: data.fetchedAt, isLoading });

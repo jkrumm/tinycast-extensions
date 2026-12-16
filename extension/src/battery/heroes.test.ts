@@ -96,4 +96,21 @@ describe("battery metrics row", () => {
       tone: "warn",
     });
   });
+
+  it("appends the sleep switch once it is read", () => {
+    const cards = metricCards(snapshot(), {
+      sleepDisabled: true,
+      admin: false,
+    });
+    expect(cards.slice(-2)).toEqual([
+      { label: "Lid closed", value: "Awake", tone: "warn" },
+      { label: "Admin", value: "No" },
+    ]);
+    expect(
+      metricCards(snapshot(), { sleepDisabled: false, admin: true }).slice(-2),
+    ).toEqual([
+      { label: "Lid closed", value: "Sleeps", tone: undefined },
+      { label: "Admin", value: "Yes" },
+    ]);
+  });
 });

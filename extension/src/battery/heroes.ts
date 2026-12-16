@@ -12,6 +12,7 @@ import {
   toDataUri,
 } from "../lib/svg";
 import { batteryHealthPercent } from "./parse";
+import { SleepControl } from "./sleep";
 import { BatterySnapshot } from "./types";
 
 function stateLabel(state: string): string {
@@ -76,8 +77,30 @@ export function panelImage(snapshot: BatterySnapshot): string {
   return toDataUri(statusPanel({ columns: panelColumns(snapshot) }));
 }
 
-// Voltage, temperature (only when ioreg parsed) and the adapter.
-export function metricCards(snapshot: BatterySnapshot): StatCard[] {
+// Whether a closed lid sleeps (orange while it stays awake: that holds on
+// battery too) and whether admin rights are there to change it.
+function sleepCards(sleep: SleepControl): StatCard[] {
+  return [
+    {
+      label: "Lid closed",
+      value:
+        sleep.sleepDisabled === null
+          ? null
+          : sleep.sleepDisabled
+            ? "Awake"
+            : "Sleeps",
+      tone: sleep.sleepDisabled ? "warn" : undefined,
+    },
+    { label: "Admin", value: sleep.admin ? "Yes" : "No" },
+  ];
+}
+
+// Voltage, temperature (only when ioreg parsed), the adapter and, once read,
+// the sleep switch.
+export function metricCards(
+  snapshot: BatterySnapshot,
+  sleep?: SleepControl,
+): StatCard[] {
   const { status, hardware } = snapshot;
   const { charging, battery } = status;
   const cards: StatCard[] = [
@@ -99,11 +122,14 @@ export function metricCards(snapshot: BatterySnapshot): StatCard[] {
         : "Blocked",
     tone: charging.pluggedIn && !charging.useAdapter ? "warn" : undefined,
   });
-  return cards;
+  return sleep ? [...cards, ...sleepCards(sleep)] : cards;
 }
 
-export function metricsImage(snapshot: BatterySnapshot): string {
-  const cards = metricCards(snapshot);
+export function metricsImage(
+  snapshot: BatterySnapshot,
+  sleep?: SleepControl,
+): string {
+  const cards = metricCards(snapshot, sleep);
   return toDataUri(
     statCards({ cards, size: "compact", columns: cards.length }),
   );

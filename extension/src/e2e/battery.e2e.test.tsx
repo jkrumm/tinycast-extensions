@@ -80,15 +80,17 @@ describe("battery command", () => {
     collectMock.mockResolvedValue(snapshot);
     sleepMock.mockResolvedValue({ sleepDisabled: true, admin: false });
     const renderer = await renderCommand(<Battery />);
-    await waitFor(() =>
-      String(renderer.root.findByType(Detail).props.markdown).includes(
-        "Sleep off",
-      ),
-    );
+    await waitFor(() => {
+      const md = String(renderer.root.findByType(Detail).props.markdown);
+      return (
+        md.includes("![Metrics]") && imageSvg(md, "Metrics").includes(">Awake<")
+      );
+    });
     const markdown = renderer.root.findByType(Detail).props.markdown as string;
-    expect(markdown).toContain(
-      "**Sleep off**: stays awake with the lid closed, on battery too · admin rights: none right now",
-    );
+    const metrics = imageSvg(markdown, "Metrics");
+    expect(metrics).toContain(">LID CLOSED<");
+    expect(metrics).toContain(">ADMIN<");
+    expect(metrics).toContain(">No<");
     const titles = renderer.root
       .findAllByType(Action)
       .map((a) => a.props.title);

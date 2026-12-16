@@ -73,16 +73,3 @@ export async function setSleepDisabled(
     throw new Error(/-128/.test(message) ? "Cancelled" : message);
   }
 }
-
-export function sleepLine(sleep: SleepControl): string {
-  const state =
-    sleep.sleepDisabled === true
-      ? "**Sleep off**: stays awake with the lid closed, on battery too"
-      : sleep.sleepDisabled === false
-        ? "Sleep normal: the lid closed (no dock) sleeps"
-        : "Sleep setting unreadable";
-  const admin = sleep.admin
-    ? "admin rights: yes"
-    : "admin rights: none right now (needed to change it)";
-  return `${state} · ${admin}`;
-}

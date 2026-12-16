@@ -580,7 +580,8 @@ The
   `~/SourceRoot/dotfiles/launcher/battery-limit.sh`. The sleep switch
   (`battery/sleep.ts`) reads `SleepDisabled` from `pmset -g` and admin
   membership from `dseditgroup -o checkmember` (the directory, not the
-  process: Tinycast predates a temporary grant); flipping it runs `pmset -a disablesleep 0|1` through
+  process: Tinycast predates a temporary grant), shown as the metrics row's
+  Lid closed and Admin cards; flipping it runs `pmset -a disablesleep 0|1` through
   `osascript … with administrator privileges` (the password dialog), refused
   up front without admin rights — the MDM grants admin only temporarily.
   `disablesleep 1` is the one switch that keeps a closed, undocked lid awake,

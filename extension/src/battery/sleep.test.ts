@@ -5,7 +5,6 @@ import {
   parseSleepDisabled,
   readSleepControl,
   setSleepDisabled,
-  sleepLine,
 } from "./sleep";
 
 const PMSET = (flag: 0 | 1) =>
@@ -98,16 +97,5 @@ describe("setSleepDisabled", () => {
       "/usr/bin/osascript": new Error("execution error: User canceled. (-128)"),
     });
     await expect(setSleepDisabled(true, run)).rejects.toThrow("Cancelled");
-  });
-});
-
-describe("sleepLine", () => {
-  it("warns when sleep is off and names the missing admin rights", () => {
-    expect(sleepLine({ sleepDisabled: true, admin: false })).toBe(
-      "**Sleep off**: stays awake with the lid closed, on battery too · admin rights: none right now (needed to change it)",
-    );
-    expect(sleepLine({ sleepDisabled: false, admin: true })).toBe(
-      "Sleep normal: the lid closed (no dock) sleeps · admin rights: yes",
-    );
   });
 });

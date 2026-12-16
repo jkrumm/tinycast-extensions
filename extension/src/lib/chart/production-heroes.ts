@@ -246,7 +246,11 @@ export function productionHeroes(now: number): ProductionHero[] {
     watts: 22.4,
   });
   add("battery", "battery-panel", batteryPanel(charging));
-  add("battery", "battery-metrics", batteryMetrics(charging));
+  add(
+    "battery",
+    "battery-metrics",
+    batteryMetrics(charging, { sleepDisabled: true, admin: false }),
+  );
   const low = batterySnapshot({
     percent: 18,
     state: "discharging",
