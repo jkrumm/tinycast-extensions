@@ -404,13 +404,6 @@ describe("edge cases", () => {
     expect([1, 5]).toContain(r.priority);
   });
 
-  it("version number not parsed as date (1.0 shouldn't match)", () => {
-    // "version 1.0" — single digit month 0 is invalid, should not produce a date
-    const r = parseAt("update to version 1.0");
-    // We accept either null or a weird date — but title should still be set
-    expect(r.title.length).toBeGreaterThan(0);
-  });
-
   it("date at end of string", () => {
     const r = parseAt("dentist appointment 15.04");
     expect(r.dueDate).not.toBeNull();
@@ -468,5 +461,31 @@ describe("date faults", () => {
     const r = parseAt("pay 29.02", new Date(now));
     expect(localDateStr(r.dueDate!)).toBe(expected);
     expect(r.title).toBe("pay");
+  });
+});
+
+// ─── Days no month has ────────────────────────────────────────────────────────
+
+describe("impossible DD.MM", () => {
+  const NOW = new Date("2026-12-16T15:00:00+01:00");
+
+  it.each([
+    "pay 31.04",
+    "pay 30.02",
+    "pay 31.04.2027",
+    "pay 29.02.2027",
+    "update to version 1.0",
+    "pay 0.5",
+    "pay 12.13",
+  ])("%s has no date and keeps the title", (input) => {
+    const r = parseAt(input, NOW);
+    expect(r.dueDate).toBeNull();
+    expect(r.title).toBe(input);
+  });
+
+  it("a real date after an impossible one is read", () => {
+    const r = parseAt("version 1.0 release 12.03", NOW);
+    expect(localDateStr(r.dueDate!)).toBe("2027-03-12");
+    expect(r.title).toBe("version 1.0 release");
   });
 });

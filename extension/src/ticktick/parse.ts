@@ -76,6 +76,8 @@ function extractStartProject(
   return { project: null, text: input };
 }
 
+const GERMAN_DATE_PATTERN = /\b(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\b/g;
+
 // Bare weekday abbreviations that are everyday words in a title ("do the laundry",
 // "sun cream"): chrono reads them as days, which would cut the word from the title.
 const NOT_A_DATE = new Set([
@@ -109,35 +111,42 @@ function parseChronoDate(
   return namesDay ?? hits[0];
 }
 
-// Prepend a custom parser for DD.MM[.YY[YY]] before chrono runs
-function parseGermanDateLiteral(text: string, refDate: Date): Date | null {
-  const match = text.match(/\b(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\b/);
-  if (!match) return null;
-  const day = parseInt(match[1], 10);
-  const month = parseInt(match[2], 10) - 1;
-  let year = refDate.getFullYear();
-  if (match[3]) {
-    const raw = parseInt(match[3], 10);
-    year = raw < 100 ? 2000 + raw : raw;
-  }
-  const candidate = new Date(year, month, day, 12, 0, 0);
-  if (match[3]) return candidate;
-
+// DD.MM[.YY[YY]], read before chrono. A day its month does not have ("31.04",
+// "version 1.0") is skipped and the next match is read.
+function parseGermanDateLiteral(
+  text: string,
+  refDate: Date,
+): { date: Date; index: number; length: number } | null {
   // Without a year the day is today's or a later one
   const startOfToday = new Date(
     refDate.getFullYear(),
     refDate.getMonth(),
     refDate.getDate(),
   );
-  if (day === 29 && month === 1) {
-    // Only leap years have it: any other year would turn it into 1 March
-    while (candidate.getMonth() !== month || candidate < startOfToday) {
-      candidate.setFullYear(++year, month, day);
+  for (const match of text.matchAll(GERMAN_DATE_PATTERN)) {
+    const day = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10) - 1;
+    let year = refDate.getFullYear();
+    if (match[3]) {
+      const raw = parseInt(match[3], 10);
+      year = raw < 100 ? 2000 + raw : raw;
     }
-  } else if (candidate < startOfToday) {
-    candidate.setFullYear(year + 1);
+    const candidate = new Date(year, month, day, 12, 0, 0);
+    if (!match[3]) {
+      if (day === 29 && month === 1) {
+        // Only leap years have it: any other year would turn it into 1 March
+        while (candidate.getMonth() !== month || candidate < startOfToday) {
+          candidate.setFullYear(++year, month, day);
+        }
+      } else if (candidate < startOfToday) {
+        candidate.setFullYear(year + 1);
+      }
+    }
+    // The Date constructor rolls a day that does not exist into another month
+    if (candidate.getMonth() !== month) continue;
+    return { date: candidate, index: match.index, length: match[0].length };
   }
-  return candidate;
+  return null;
 }
 
 export function parse(input: string, projects: TickTickProject[]): ParseResult {
@@ -160,17 +169,15 @@ export function parse(input: string, projects: TickTickProject[]): ParseResult {
 
   // Try custom DD.MM[.YY] parser first
   let dueDate: Date | null = null;
-  const germanMatch = titleInput.match(
-    /\b(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\b/,
-  );
-  if (germanMatch) {
-    dueDate = parseGermanDateLiteral(titleInput, ref.instant);
-    if (dueDate) {
-      titleInput = titleInput
-        .replace(germanMatch[0], "")
-        .replace(/\s+/g, " ")
-        .trim();
-    }
+  const german = parseGermanDateLiteral(titleInput, ref.instant);
+  if (german) {
+    dueDate = german.date;
+    titleInput = (
+      titleInput.slice(0, german.index) +
+      titleInput.slice(german.index + german.length)
+    )
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
   if (!dueDate) {
