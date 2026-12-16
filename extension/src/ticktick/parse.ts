@@ -76,6 +76,39 @@ function extractStartProject(
   return { project: null, text: input };
 }
 
+// Bare weekday abbreviations that are everyday words in a title ("do the laundry",
+// "sun cream"): chrono reads them as days, which would cut the word from the title.
+const NOT_A_DATE = new Set([
+  "mo",
+  "di",
+  "mi",
+  "do",
+  "fr",
+  "sa",
+  "so",
+  "sat",
+  "sun",
+  "wed",
+]);
+
+// The German read, else the English one. A read that names a day beats a bare time
+// of day, which the German parser finds inside "tomorrow at 5pm".
+function parseChronoDate(
+  text: string,
+  ref: chrono.ParsingReference,
+): chrono.ParsedResult | undefined {
+  const hits = [chrono.de, chrono].flatMap((parser) => {
+    const hit = parser
+      .parse(text, ref, { forwardDate: true })
+      .find((result) => !NOT_A_DATE.has(result.text.toLowerCase()));
+    return hit ? [hit] : [];
+  });
+  const namesDay = hits.find(
+    ({ start }) => start.isCertain("day") || start.isCertain("weekday"),
+  );
+  return namesDay ?? hits[0];
+}
+
 // Prepend a custom parser for DD.MM[.YY[YY]] before chrono runs
 function parseGermanDateLiteral(text: string, refDate: Date): Date | null {
   const match = text.match(/\b(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\b/);
@@ -88,8 +121,20 @@ function parseGermanDateLiteral(text: string, refDate: Date): Date | null {
     year = raw < 100 ? 2000 + raw : raw;
   }
   const candidate = new Date(year, month, day, 12, 0, 0);
-  // If date is in the past and no year was specified, advance one year
-  if (!match[3] && candidate < refDate) {
+  if (match[3]) return candidate;
+
+  // Without a year the day is today's or a later one
+  const startOfToday = new Date(
+    refDate.getFullYear(),
+    refDate.getMonth(),
+    refDate.getDate(),
+  );
+  if (day === 29 && month === 1) {
+    // Only leap years have it: any other year would turn it into 1 March
+    while (candidate.getMonth() !== month || candidate < startOfToday) {
+      candidate.setFullYear(++year, month, day);
+    }
+  } else if (candidate < startOfToday) {
     candidate.setFullYear(year + 1);
   }
   return candidate;
@@ -112,7 +157,6 @@ export function parse(input: string, projects: TickTickProject[]): ParseResult {
 
   // 3. Extract date
   const ref = { instant: new Date(), timezone: "Europe/Berlin" };
-  const opts = { forwardDate: true };
 
   // Try custom DD.MM[.YY] parser first
   let dueDate: Date | null = null;
@@ -130,18 +174,19 @@ export function parse(input: string, projects: TickTickProject[]): ParseResult {
   }
 
   if (!dueDate) {
-    let dateResults = chrono.de.parse(titleInput, ref, opts);
-    if (!dateResults.length) dateResults = chrono.parse(titleInput, ref, opts);
+    const hit = parseChronoDate(titleInput, ref);
 
-    if (dateResults.length > 0) {
-      const hit = dateResults[0];
+    if (hit) {
       dueDate = hit.start.date();
-      titleInput = (
-        titleInput.slice(0, hit.index) +
-        titleInput.slice(hit.index + hit.text.length)
-      )
-        .replace(/\s+/g, " ")
-        .trim();
+      // A time of day is not stored, so words that carry one stay in the title
+      if (!hit.start.isCertain("hour")) {
+        titleInput = (
+          titleInput.slice(0, hit.index) +
+          titleInput.slice(hit.index + hit.text.length)
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+      }
     }
   }
 

@@ -428,3 +428,45 @@ describe("edge cases", () => {
     expect(r.project?.id).toBe("1");
   });
 });
+
+// ─── Date faults ──────────────────────────────────────────────────────────────
+
+describe("date faults", () => {
+  // Wednesday afternoon, after the noon a DD.MM date is set to
+  const NOW = new Date("2026-12-16T15:00:00+01:00");
+
+  it("bare weekday abbreviation is no date", () => {
+    const r = parseAt("do the laundry", NOW);
+    expect(r.dueDate).toBeNull();
+    expect(r.title).toBe("do the laundry");
+  });
+
+  it.each(["mo", "di", "mi", "do", "fr", "sa", "so", "sat", "sun", "wed"])(
+    "%s is no date",
+    (word) => {
+      expect(parseAt(`buy ${word} cream`, NOW).dueDate).toBeNull();
+    },
+  );
+
+  it("a named day beats a bare time, and the timed words stay", () => {
+    const r = parseAt("tomorrow at 5pm", NOW);
+    expect(localDateStr(r.dueDate!)).toBe("2026-12-17");
+    expect(r.title).toBe("tomorrow at 5pm");
+  });
+
+  it("today's DD.MM stays today", () => {
+    const r = parseAt("pay 16.12", NOW);
+    expect(localDateStr(r.dueDate!)).toBe("2026-12-16");
+    expect(r.title).toBe("pay");
+  });
+
+  it.each([
+    ["2026-12-16T15:00:00+01:00", "2028-02-29"],
+    ["2028-02-29T15:00:00+01:00", "2028-02-29"],
+    ["2028-03-01T15:00:00+01:00", "2032-02-29"],
+  ])("29.02 at %s is %s", (now, expected) => {
+    const r = parseAt("pay 29.02", new Date(now));
+    expect(localDateStr(r.dueDate!)).toBe(expected);
+    expect(r.title).toBe("pay");
+  });
+});
