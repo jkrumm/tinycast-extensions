@@ -9,6 +9,8 @@ const REASONS: Record<string, string> = {
   away: "not on the home network",
   "home-unset": "no home network set",
   battery: "on battery power",
+  "weak-charger": "charger under 60 W",
+  "power-settling": "back on power, waiting a minute",
   "lid-closed": "lid closed without a dock",
   "vm-down": "test VM is down",
   "vm-starting": "test VM is starting",
