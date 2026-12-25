@@ -3,10 +3,12 @@
 The van sampler used to be a Tinycast no-view background command (every 15 min). Tinycast ran it
 only while no view was open, and it died with the app. It is now a launchd job
 (`launchd/com.jkrumm.van-sampler.plist.tmpl`, `extension/scripts/van-sampler.ts`, wrapped in
-`jobrun`). The one open risk is macOS Bluetooth privacy (TCC): the BLE scan happens in `van-ble`,
-and until now Tinycast was the process the grant belonged to. This page is the research, the
-spike that decides it, and the fallback. **Status: built, not proven. The spike can only run on the
-MacBook (BLE hardware, GUI session, a human to click the dialog).**
+`jobrun`). The risk was macOS Bluetooth privacy (TCC): the BLE scan happens in `van-ble`,
+and before the move Tinycast was the process the grant belonged to. This page is the research, the
+spike that decided it, and the fallback. **Status: proven. The spike passed on the MacBook on
+2026-10-16 (macOS 26.7.1), and the launchd job then sampled until 2026-10-29. That binary is signed
+ad-hoc, so a rebuild with changed bytes loses the grant and needs the spike again. The job may be
+parked (not loaded): dotfiles' `docs/architecture.md`.**
 
 ## What the research says (2026-10-16, research-gateway, standard depth)
 

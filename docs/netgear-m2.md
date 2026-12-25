@@ -8,6 +8,24 @@ and implemented + unit-tested against a fake transport
 (`extension/src/netgear/client.test.ts`, `flows.test.ts`) — **never executed
 against the real device from a test or an unattended script.**
 
+## The view, the watchdog job and the log
+
+- **The open view is live** (`netgear.tsx`): it re-reads the router every 10 s and probes real internet in
+  parallel, because `Connected` only proves the radio link; a failing probe adds `· No internet` to the
+  headline. A `🔄 Watchdog:` line shows while a tick runs, and a Watchdog section lists its state, the
+  drops of the last hour and the newest events.
+- **The watchdog is a launchd job on the MacBook**, `com.jkrumm.netgear-watchdog`: every 60 s, wrapped in
+  dotfiles' `jobrun` with a 90 s deadline, one tick of `extension/scripts/netgear-watchdog.ts`. Pure logic is
+  in `netgear/watchdog.ts`. `make watchdog-setup` / `-status` / `-teardown` manage it.
+- **It may be parked** (not loaded) while the router is not in use; dotfiles' `docs/architecture.md` records
+  that. While it is parked nothing recovers a restart sent from the view.
+- **Two processes, no shared file writes**, in `~/.local/state/netgear-watchdog/`: the tick owns `state.json`
+  (state plus event log), the view owns `paused` and `reboot-marker.json`.
+- **Its admin password comes from the Keychain only** (`make secrets`) and its router address from
+  `NETGEAR_HOST` (default `192.168.1.1`): extension preferences do not reach launchd.
+- **`netgear.log`** in the extension's support dir holds the view's actions and the watchdog's non-routine
+  events: `make logs`, `make status`, or the Show Netgear Log action.
+
 ## Session and auth
 
 1. `GET {host}/api/model.json` — the very first hit returns an HTTP 302 to
@@ -197,7 +215,7 @@ explanation. Two fixes:
   JSON-parse failures, connect/disconnect timeouts, other curl exit codes and
   internal `TypeError`s each get their own "what happened / what to do"
   sentence; anything unmatched keeps the raw message.
-- **Action log**: every admin action, auto-unlock, Wi-Fi rejoin, lock wait and
+- **Action log**: every admin action, auto-unlock, Wi-Fi rejoin and
   non-routine watchdog event is also appended — with the raw error and first
   stack frames — to `netgear.log` in the extension's support dir
   (`lib/action-log.ts`; `make logs`, `make status`, or "Show Netgear Log" in
@@ -328,7 +346,7 @@ interleaved with `probe-failed` and raw `reconnect-failed: curl exited
     starts charging. It replaces a plain `ok` tick only — any other event keeps
     its own row and the notice waits for the next `ok`. While the battery is
     low and not charging, events carry `batteryLow` and `formatSubtitle` adds
-    ` · 🔋18%` to the launcher subtitle ("OK · 4G+ · 🔋18% · 14:02").
+    ` · 🔋18%` to the event's one-line summary ("OK · 4G+ · 🔋18% · 14:02").
   - `battery-empty` ("Router off — battery was 4% at 00:45. Plug it in."): the
     router is unreachable and `lastBattery` is not charging, ≤10% and younger
     than 12h (and no reboot marker is active). Replaces `idle`; consecutive
@@ -480,7 +498,7 @@ the SIM has data and the APN" plus its reboot escalation were pointless.
   (`ok`, `connected`, `recovered`, `unlocked`, `roaming-enabled`,
   `probe-failed`; the replaced one lands in `detail`), any other event keeps its
   own and carries the notice as detail.
-- **Surfaces**: launcher subtitle "No service · 12:40"; 📵 (restored: ↻) in the
+- **Surfaces**: one-line summary "No service · 12:40"; 📵 (restored: ↻) in the
   status view's watchdog table; with a Ready SIM and `!registered` the status
   view headlines `# No service` with a 📵 warning; the Signal Meter headlines
   "Not registered (limited service)"; the Netgear file log gets only the first
@@ -668,9 +686,21 @@ actions are not faked.
 
 `fake-router.integration.test.ts` drives it with real curl in `make check`;
 `make fake-router` serves it on `127.0.0.1:8188` (password `fake`) for
-click-testing by pointing the `netgearHost` preference at it — the watchdog
-reads the same preference, so it targets the fake too while that is set. See
-AGENTS.md § Fake router.
+click-testing.
+
+Tests steer it through `startFakeRouter({ port?, password, delays })`, which returns
+`{ url, state, setConnection(), failNext(path), close() }`. `state` is mutable:
+`state.ignoreConnect = true` makes connects accepted no-ops (a wedged router, cleared by a
+reboot), `state.acceptedShutdownValues` exercises the reboot fallback and refusal paths.
+
+**Click-testing.** Set the **Netgear Host** preference to `http://127.0.0.1:8188` and **Netgear
+Password** to `fake` (SIM PIN `1234`), and reset both afterwards.
+
+- The launchd watchdog does not follow the preference: it keeps acting on the real router.
+- The Admin login overwrites the saved router Wi-Fi credentials (Keychain account `netgear-wifi`) with
+  the fake's. Open the view against the real router afterwards so they are saved again; until then
+  a Wi-Fi rejoin uses a network that does not exist.
+- Restart & Reconnect writes the real `reboot-marker.json`, so pause the watchdog first if it is loaded.
 
 ## Signal: ratings and the Signal Meter
 
@@ -707,9 +737,8 @@ gone on close.
 - Whether re-logging in in a fresh session mid-way through a stale cookie
   jar behaves differently from a first login — not tested across restarts.
 - Concurrent access (Tinycast + the device's own web UI open at once) —
-  not tested. Watchdog vs. Tinycast UI is serialised by the action lock
-  (above), but the lock is unit-tested against a tmp dir only, not across two
-  real Tinycast processes; the device's own web UI is outside it.
+  not tested. The watchdog and the Tinycast view are not serialised either
+  (§ Watchdog, No action lock).
 - Firmware/model differences on a non-MR2100 Nighthawk — this reference is
   MR2100-specific (`general.model` in the fixture).
 - Whether `wwan.connection` ever reports a value outside

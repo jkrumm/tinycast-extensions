@@ -13,7 +13,7 @@ speed. MacBook-only.
 | Add Task | view | Natural-language quick add |
 | TickTick | menu-bar | Overdue + today count |
 | Claude Usage | view | Quota rings + spend charts, detail |
-| Claude Usage | menu-bar, 5m | Quota + spend summary |
+| Claude Usage | menu-bar, 2m | Quota + spend summary |
 | Runner | menu-bar, 15s | Whether this Mac serves software-factory test steps, with the On / Auto / Off mode |
 | Netgear Nighthawk | view | MR2100 status, connected devices, SMS, connection/SIM/reboot actions |
 | Battery | view | Charge, health, charge-limit control |
@@ -47,5 +47,5 @@ make test    # vitest only
 make icons   # regenerate command icon PNGs from assets/src/*.svg
 ```
 
-See `AGENTS.md` for the full layout, data sources, secrets flow, and safety
-notes (never trigger a Netgear action from a test or script).
+See `AGENTS.md` for the working rules and safety notes (never trigger a Netgear
+action from a test or script); it names the doc for each feature under `docs/`.

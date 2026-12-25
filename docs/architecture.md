@@ -1,7 +1,7 @@
 # Architecture
 
-One Tinycast/Raycast extension (`extension/`, manifest name `jkrumm`), eleven
-commands across six features that share the argo proxy (TickTick, Claude
+One Tinycast/Raycast extension (`extension/`, manifest name `jkrumm`), whose
+commands share the argo proxy (TickTick, Claude
 usage) and the secrets chain (TickTick, Netgear, Victron) where useful.
 
 ## Commands → modules → data sources
@@ -12,15 +12,15 @@ usage) and the secrets chain (TickTick, Netgear, Victron) where useful.
 | `quick-add` | view | `src/quick-add.tsx` | `ticktick/{client,types,format,parse}.ts` | argo `/ticktick/*` |
 | `ticktick-menu-bar` | menu-bar | `src/ticktick-menu-bar.tsx` | `ticktick/{client,types,format}.ts` | argo `/ticktick/*` |
 | `claude-usage` | view | `src/claude-usage.tsx` | `usage/{quota,limits,spend,aggregate,format,heroes,types}.ts`, `lib/svg.ts` | `claude-account usage --json` (`usage/local.ts`) + argo `/agents/overview`, `/usage/*` |
-| `claude-usage-menu-bar` | menu-bar, `interval: 5m` | `src/claude-usage-menu-bar.tsx` | `usage/{quota,limits,spend,aggregate,format,types}.ts` | same as above |
-| `netgear` | view | `src/netgear.tsx` | `netgear/{client,transport,types,session,flows,pin-store,wifi,status-view,action-lock,internet-probe,apn-model,signal,signal-view,ping}.ts`, sub-views `netgear/{sim-forms,apn,sms,devices,watchdog-view,signal-meter}.tsx` (test/dev only: `netgear/fake-router.ts`), `lib/svg.ts` | Netgear MR2100 HTTP API (`netgearHost` pref) |
-| `netgear-watchdog` | no-view, `interval: 1m` | `src/netgear-watchdog.tsx` | `netgear/{watchdog,watchdog-storage,internet-probe,action-lock,session}.ts` | same Netgear HTTP API + `curl` captive-portal probe + `LocalStorage` |
+| `claude-usage-menu-bar` | menu-bar, `interval: 2m` | `src/claude-usage-menu-bar.tsx` | `usage/{quota,limits,spend,aggregate,format,types}.ts` | same as above |
+| `netgear` | view | `src/netgear.tsx` | `netgear/{client,transport,types,session,flows,pin-store,wifi,status-view,watchdog-storage,internet-probe,apn-model,signal,signal-view,ping}.ts`, sub-views `netgear/{sim-forms,apn,sms,devices,watchdog-view,signal-meter}.tsx` (test/dev only: `netgear/fake-router.ts`), `lib/svg.ts` | Netgear MR2100 HTTP API (`netgearHost` pref) |
+| `netgear-watchdog` | launchd `com.jkrumm.netgear-watchdog`, 60 s, `jobrun` | `extension/scripts/netgear-watchdog.ts` | `netgear/{watchdog-runner,watchdog,watchdog-schedule,watchdog-storage,internet-probe,flows,adapters}.ts` | same Netgear HTTP API (`NETGEAR_HOST`, not the preference) + `curl` captive-portal probe + files in `~/.local/state/netgear-watchdog/` |
 | `battery` | view | `src/battery.tsx` | `battery/{collect,parse,heroes,types}.ts`, `lib/svg.ts` | `batt status --json` + `ioreg -rn AppleSmartBattery` |
 | `speed-test` | view | `src/speed-test.tsx` | `speed-test/{run,parse,heroes,types}.ts`, `lib/svg.ts` | `/usr/bin/networkQuality` + `LocalStorage` history |
 | `van-power` | view | `src/van-power.tsx` | `van/{run,load,parse,history,victron-history,victron-trends,consumption,soc-estimate,capture-log,sampler,sampler-storage,store,legacy,runtime,format,heroes,storage,types}.ts`, `lib/svg.ts` | `assets/van-ble` (Swift BLE helper: Ective BMS notify + Victron Instant Readout advert, Victron GATT history/trends) + the file store (`~/.local/state/van-sampler/`, 72 h history) + the `van-log.jsonl` / `van-trends.jsonl` logs (14-day consumption) |
-| `van-sampler` | launchd `com.jkrumm.van-sampler`, 15 min, `jobrun` | `extension/scripts/van-sampler.ts` | `van/{sampler-runner,sampler,sampler-storage,store,runtime,notify,load,run}.ts` | signed `~/.local/libexec/van-sampler/van-ble` (launchd program, `--supervise`; Bluetooth TCC: `docs/van-sampler-tcc.md`) + files in `~/.local/state/van-sampler/` (shared with the view) + `osascript` low-battery notification |
+| `van-sampler` | launchd `com.jkrumm.van-sampler`, 15 min, `jobrun` | `extension/scripts/van-sampler.ts` | `van/{sampler-runner,sampler,sampler-storage,store,runtime,load,run}.ts`, `lib/notify.ts` | signed `~/.local/libexec/van-sampler/van-ble` (launchd program, `--supervise`; Bluetooth TCC: `docs/van-sampler-tcc.md`) + files in `~/.local/state/van-sampler/` (shared with the view) + `osascript` low-battery notification |
 | `shortcuts` | view (List) | `src/shortcuts.tsx` | `shortcuts/{load,parse,format,fixtures}.ts` | `/usr/bin/defaults export com.abueammar.tinycast -` (hotkeys, `launcherAliases`, `favoriteApps`, Hyper Key settings) + `defaults read com.apple.HIToolbox` (keyboard layout) + an Info.plist scan of the app folders (bundle id → app name + path) + the installed `package.json` command titles and icons |
-| `home` | view (List) | `src/home.tsx` | `home/{run,parse,format,types}.ts` | `~/.local/bin/home scenes\|status\|trigger\|set\|doctor --json` (ssh to the mini → HomeClaw) + `LocalStorage` `home-cache`, `home-status` |
+| `home` | view (List) | `src/home.tsx` | `home/{run,parse,format,types}.ts` | `~/.local/bin/home scenes\|status\|device-map\|trigger\|set\|doctor --json` (ssh to the mini → HomeClaw) + `LocalStorage` `home-cache`, `home-status` |
 | `home-menu-bar` | menu-bar, `interval: 5m` | `src/home-menu-bar.tsx` | `home/{run,actions,format,parse,types}.ts` | same `home` CLI + the two caches |
 | `runner-menu-bar` | menu-bar, `interval: 15s` | `src/runner-menu-bar.tsx` | `runner/{run,parse,menu}.ts`, `lib/svg.ts` | `~/.local/bin/runner-mode status --json\|on\|auto\|off\|home set` (dotfiles) |
 | `home-climate` | view (Detail) | `src/home-climate.tsx` | `home/{run,climate,climate-view,heroes}.ts`, `lib/svg.ts` | `~/.local/bin/home climate <hours> --json` + `home status --json` |
@@ -103,15 +103,14 @@ Van Sampler (launchd every 15 min under jobrun, pausable from Van Power)
        ├─ van/load.ts readAndPersist("background") → van/run.ts readVan({ unattended })
        │    (Victron key from Keychain only — never a 1Password prompt)
        ├─ van/sampler.ts (pure): classify → subtitle, low-battery alert state (30 % / 15 %)
-       └─ van/notify.ts → execFile /usr/bin/osascript display notification (never throws)
+       └─ lib/notify.ts → execFile /usr/bin/osascript display notification (never throws)
 
-Victron on-device history (`runVictronHistory()`, API only — not wired into a command yet)
-  └─ van/run.ts → spawn assets/van-ble --victron-history (no key, no stdin)
-       ├─ CoreBluetooth: find the Victron (0x02E1 advert), connect, notify on
-       │    Control/LastData/Data, init + keep-alive, GET 0x104F then 0x1050…
-       │    (one per day, ≤ days available) — write allowlist in main.swift, read-only
-       └─ van/victron-history.ts (pure) → total + days[] (date, yield, V/A/W extremes,
-            bulk/absorption/float minutes, errors)
+Victron on-device data (after the live read of Van Power, and the sampler's top-up every 3 h)
+  └─ van/load.ts loadVictronHistory() → van/run.ts runVictronAll()
+       └─ spawn assets/van-ble --victron-all [--since …] [--skip-history] (no key, no stdin)
+            ├─ connected GATT session, write allowlist in main.swift (docs/van.md)
+            ├─ van/victron-history.ts (pure) → total + days[] (30 daily records)
+            └─ van/victron-trends.ts (pure) → 72 h series, merged into victron-history.json
 
 Every command's secret (TickTick/usage bearer token, Netgear admin password, Victron key)
   └─ lib/secrets.ts: resolveSecret()/getSecret()
@@ -147,39 +146,12 @@ takes preferences and a `SecretRunner` as plain arguments instead of reading
 runner stands in for `security`/`op`) and callers (`lib/argo.ts`,
 `netgear.tsx`) are the only places that touch `@raycast/api`.
 
-## Metadata: dropped in favour of full-width hero images
-
-Every Detail command (`claude-usage`, `netgear`, `battery`, `speed-test`,
-`van-power`)
-renders **no `Detail.Metadata` sidebar**. Two things made that the better
-trade once the target became stable Tinycast 0.12.x:
-
-- A plain `Detail`'s markdown pane is the full column width minus
-  the sidebar (≈489pt with the 240pt sidebar vs. ≈730pt without, at the
-  750-wide `standard` window) — dropping it is a real width gain, not
-  cosmetic.
-- Tinycast also renders markdown tables as a real `Grid`, so
-  the fields that used to justify a sidebar (state, voltage, SIM, connected
-  clients, latency, …) used to sit in a markdown table below the hero images;
-  now only the long-tail reference text does. The headline numbers are an SVG
-  **status panel** (big numbers with a gauge, `statusPanel()`) plus one
-  hairline **metrics row** (`statCards({ size: "compact" })`) in
-  `lib/chart/cards.ts` — no filled boxes, since Tinycast's window is
-  translucent and grey cards read like form fields — and each number is drawn
-  once, so the view scans faster and fits more above the fold.
-
-The numbers a sidebar used to carry that *are* visually prominent (quota %,
-radio quality, battery %, download/upload Mbps) live in the hero SVGs
-themselves (`lib/svg.ts`, sized to `HERO_COL_WIDTH` — see AGENTS.md § SVG
-hero images). `netgear`'s "Connected Devices" and "SMS" sub-views are plain
-`Detail`s with a table too, not `List`s, for the same reason.
-
 ## Testing boundary
 
 Everything under `ticktick/`, `usage/`, `netgear/`, `battery/`, `speed-test/`,
 `shortcuts/`, `van/`, `paper/`, `print/`, and `lib/` that doesn't import `@raycast/api` is unit-tested with vitest
 (`make test`) — parsing, formatting, aggregation, the netgear client against
 a fake transport, the secrets chain against a fake runner, and the SVG
-toolkit's string output. The eleven command entry files (`src/*.tsx`) are the
-untested seam — they wire feature modules into Raycast components and can
-only really be exercised inside a built Tinycast install.
+toolkit's string output. The view commands' entry files (`src/*.tsx`) are rendered
+against fixtures by the e2e harness (`docs/testing.md`); how Tinycast paints
+them can only be checked in a built install.

@@ -163,7 +163,7 @@ ExtensionMenuBarImage}.swift`, `Features/Extensions/Model/ExtensionImageSize.swi
   `2×Spacing.lg` (10pt each side) ≈ 730pt at 750-wide `standard`; with
   metadata it's ≈ 489pt. **This repo drops the sidebar on every Detail
   command** once its hero images carry the numbers a sidebar used to (see
-  `docs/architecture.md` § Metadata) — full width is the point.
+  `docs/charts.md` § Metadata) — full width is the point.
   `extension/src/lib/svg.ts`'s `HERO_COL_WIDTH` (720) is the conservative
   design width every hero targets.
 - **No 220pt image height cap**. A markdown image
@@ -269,8 +269,8 @@ ExtensionMenuBarImage}.swift`, `Features/Extensions/Model/ExtensionImageSize.swi
   canvas works — nothing reads as text at that size, keep menu-bar icons to
   a simple shape). `claude-usage-menu-bar.tsx` uses `lib/svg.ts`'s
   `menuBarRing()` — a small filled-arc gauge, no text — for a live
-  quota-reflecting icon, and keeps `title` to the bare weekly percent now that a
-  status-item title costs real menu-bar space.
+  quota-reflecting icon, and keeps `title` to the working account and its weekly
+  percent, because a status-item title costs real menu-bar space.
 
 Stable 0.11.3 (pre-0.12.x) had a 220pt image cap, plain-text tables and no native menu-bar drawing; nothing here targets it.
 
@@ -413,13 +413,13 @@ ships the JS shims only). Install and update through the stable cask
   palette switches mode (`Palette/RootPaletteView.swift` `onChange`) — merely
   hiding the Tinycast window leaves it running. Consequence: an interval
   command goes silent for as long as any command view stays open (seen
-  2026-10-07: Netgear view open, `netgear-watchdog` quiet for hours). Anything
-  that must keep ticking must also run from the open view — this repo's
-  `netgear.tsx` does (`netgear/watchdog-runner.ts` + `startViewTicker`).
+  2026-10-07: Netgear view open, the watchdog quiet for hours). Anything
+  that must keep ticking therefore runs outside Tinycast: this repo's watchdog
+  and van sampler are launchd jobs (`extension/scripts/`, `launchd/`).
 - **Scheduler numbers** (`Model/ExtensionRefreshPolicy.swift`): only `no-view`
   commands with an `interval` are scheduled here (`isSchedulable`; menu-bar has its
   own scheduler); floors 60 s / 10 s menu-bar; **a background run is killed after
-  `min(max(interval, 15), 120)` s** — i.e. 60 s for our `1m` watchdog, not a flat 60;
+  `min(max(interval, 15), 120)` s** — i.e. 60 s for a `1m` command, not a flat 60;
   due commands within a 30 s `coalescingWindow` fire as one batch; per-command
   deterministic jitter of up to `min(10 % of interval, 300 s)` is added to every
   next-due time; an idle loop wakes every 300 s. **Refresh Now** (Settings) is refused,
@@ -477,7 +477,7 @@ is not screenshotted by script — use `make e2e` and the previews there. Take t
 
 **`make status`** (`scripts/tinycast-status.py`, stdlib-only) reads all of
 the above for the `jkrumm` extension: every command's metadata, the
-`netgear-watchdog` LocalStorage event log (last 20, local time), LocalStorage
+`netgear-watchdog` event log from its `state.json` (local time), the van sampler's state, LocalStorage
 key sizes, the speed-test history count, and a sha1 deployed-vs-built check
 against `extensions/jkrumm/` — the same drift `make deploy` is supposed to
 prevent. It never prints `preferences` (may hold secrets). `make status`
@@ -487,14 +487,12 @@ installed — run the failing command through `make e2e` first, `make status`
 second, to tell "it never rendered right" apart from "it rendered right but
 drifted after deploy".
 
-**The breadcrumb pattern this repo uses for a background command**:
-`updateCommandMetadata({ subtitle })` after every run for a one-line status
-visible in the launcher, plus an append-only event log in `LocalStorage`
-(newest-first, capped) for a real history — `netgear-watchdog.tsx` +
-`netgear/watchdog-storage.ts` are the reference implementation, and
-`netgear.tsx`'s "Watchdog Log" action reads that same log back into a
-`Detail`. Follow this pattern for any new `no-view`/background command
-for the *routine* history. For anything an agent or the user must be able
+**The pattern this repo uses for background work**:
+a launchd job (not a Tinycast command) that keeps its state and a capped, newest-first event
+log in files under `~/.local/state/<job>/`, which the view only reads —
+`netgear/watchdog-storage.ts` is the reference implementation, and
+`netgear.tsx`'s "Watchdog Log" action reads that log back into a `Detail`.
+Follow it for the *routine* history of anything that runs unattended. For anything an agent or the user must be able
 to read afterwards (what an action actually did, the raw error), also append
 to the extension's own log file — `lib/action-log.ts` →
 `netgear.log` (below).
@@ -544,7 +542,7 @@ and `vitest.e2e.config.ts` (e2e) now alias both packages to fakes under
 `src/e2e/` (`raycast-fake.tsx`, `raycast-utils-fake.tsx`) precisely so a
 command entry file — which *does* need `@raycast/api` — can be mounted and
 its hooks/effects actually run (via `react-test-renderer` + `act()`, not
-jsdom). See AGENTS.md § End-to-end render harness for the full picture and
+jsdom). See docs/testing.md § End-to-end render harness for the full picture and
 `make e2e`/`E2E_LIVE=1 make e2e-live`.
 
 ## Rendering capabilities & limits
