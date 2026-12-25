@@ -117,9 +117,8 @@ describe("walkingpad command", () => {
     await waitFor(() => vi.mocked(client.setSpeed).mock.calls.length === 1);
     const reads = statusMock.mock.calls.length;
     await press("Refresh");
-    await waitFor(() => statusMock.mock.calls.length > reads, {
-      timeoutMs: 1_000,
-    });
+    // At once: a waited count would also see another mounted view's poll.
+    expect(statusMock.mock.calls.length).toBe(reads + 1);
     renderer.unmount();
   });
 });
