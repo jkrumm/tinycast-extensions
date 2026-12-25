@@ -59,7 +59,7 @@ the Ective CRC/reassembly against a syssi frame.
 
 **Ective LiFePO4** (Topband BMS v1; verified against
 syssi/esphome-topband-bms, Apache-2.0): advertised name `NWJ…` or service
-`FFE0`; connect, notify on characteristic `FFE4`, no auth, no writes. The
+`FFE0` (an `NWJ` name is connected at once; a device that only shows `FFE0` when the 10 s scan ends without one. Two `NWJ` batteries in range: the first wins); connect, notify on characteristic `FFE4`, no auth, no writes. The
 BMS pushes a 113-byte frame (SOF `0x5E`/`0x83`/`0xB0` + 112 ASCII hex chars
 → 56 bytes, CRC = sum(d[0..53]) big-endian in d[54..55]) in arbitrary
 chunks; the helper reassembles and CRC-checks, then disconnects. **The
@@ -72,7 +72,9 @@ phone app may hold the only connection** — a failed connect surfaces as
 the Instant Readout manufacturer-data advertisement (company `0x02E1`,
 record `0x10`, readout type `0x01` = solar charger), AES-128-CTR with the
 little-endian counter block from the IV, key-check byte = key[0]. Needs the
-per-device Instant Readout key (`victronKey`).
+per-device Instant Readout key (`victronKey`). A charger that key does not
+open (a neighbour's) does not end the search: it is reported only when no
+matching one was heard by the end of the scan.
 
 ## Readings
 
@@ -125,7 +127,7 @@ macOS notification (`lib/notify.ts`, `osascript display notification` via
 callback-style `execFile`, never throws: "Van battery 28 % — stop charging
 devices from the van"); a threshold is latched once reported and re-armed
 only after the charge is ≥ 5 points above it (`alertStep`); a reading that
-jumps through both reports the lower. **Trends top-up**: the charge-current
+jumps through both reports the lower; a notification macOS does not take is not latched (`van-store.log` gets a line) and the next low reading posts it again. **Trends top-up**: the charge-current
 trend (what the consumption needs) only grows through the connected GATT
 session, so after the live read, when the charger's advert was heard, the
 Ective frame was read (a closed-lid Mac's ~2 s DarkWakes hear only the advert

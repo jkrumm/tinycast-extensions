@@ -113,6 +113,7 @@ describe("runSamplerOnce: a run against the file store", () => {
     notifyMock.mockResolvedValue(true);
     clearVanState();
     rmSync(logPath(), { force: true });
+    rmSync(join(environment.supportPath, "van-store.log"), { force: true });
   });
 
   it("the first run on an empty store reads unattended and writes the state, a sample and a capture line marked background", async () => {
@@ -211,6 +212,26 @@ describe("runSamplerOnce: a run against the file store", () => {
     await run(40);
     await run(29);
     expect(notifyMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("an alert macOS did not take is posted again at the next low reading, one it took is not", async () => {
+    const run = async (soc: number) => {
+      readMock.mockResolvedValue({
+        helper: helperAtSoc(soc),
+        keyMissing: false,
+      });
+      await runSamplerOnce(NOW);
+    };
+    notifyMock.mockResolvedValueOnce(false);
+    await run(28);
+    expect((await loadSamplerState()).lastAlert.latched).toEqual([]);
+    expect(
+      readFileSync(join(environment.supportPath, "van-store.log"), "utf8"),
+    ).toContain("not posted");
+    await run(27);
+    expect(notifyMock).toHaveBeenCalledTimes(2);
+    await run(26);
+    expect(notifyMock).toHaveBeenCalledTimes(2);
   });
 
   it("a notification that cannot be shown never fails the run", async () => {

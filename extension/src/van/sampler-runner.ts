@@ -22,6 +22,7 @@ import {
 } from "./sampler";
 import { loadSamplerState, saveSamplerState } from "./sampler-storage";
 import { loadVictronHistoryCache } from "./storage";
+import { logVanEvent } from "./store";
 
 type LiveRead = Awaited<ReturnType<typeof readAndPersist>>;
 
@@ -76,10 +77,18 @@ export async function runSamplerOnce(
     };
   }
 
-  const { state, alert } = applyRun(stored, { now, result });
+  const run = applyRun(stored, { now, result });
+  const { alert } = run;
+  let { state } = run;
   await saveSamplerState(state);
-  if (alert) {
-    await postNotification({ title: "Van battery", body: alert.text });
+  if (
+    alert &&
+    !(await postNotification({ title: "Van battery", body: alert.text }))
+  ) {
+    // Not latched: the next low reading posts it again.
+    state = { ...state, lastAlert: stored.lastAlert };
+    await saveSamplerState(state);
+    logVanEvent("alert", "failed", `not posted: ${alert.text}`);
   }
   try {
     return formatSamplerSubtitle(await topUpTrends({ state, read, now }));

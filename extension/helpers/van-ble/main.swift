@@ -158,6 +158,45 @@ func parseVictron(manufacturer: [UInt8], name: String?, rssi: Int, key: [UInt8]?
         decryptedHex: decryptedHex, keyMismatch: keyMismatch)
 }
 
+// MARK: - Device choice
+
+// A camp site has neighbours. A charger our key does not open is only held until ours is heard or
+// the scan ends; with no key every readout settles at once.
+struct VictronPick {
+    private(set) var readout: VictronReadout?
+    private(set) var settled = false
+
+    mutating func offer(_ candidate: VictronReadout) {
+        guard !settled else { return }
+        readout = candidate
+        settled = !candidate.keyMismatch
+    }
+}
+
+// An `NWJ` name is the battery and is taken at once. FFE0 alone is a service many devices show, so
+// the first such device is only held until the scan ends without an `NWJ`.
+struct BatteryPick<Device> {
+    private(set) var chosen: Device?
+    private var fallback: Device?
+
+    // Both return the device to connect to, at most one over the whole scan.
+    mutating func offer(_ device: Device, name: String?, services: [CBUUID]) -> Device? {
+        guard chosen == nil else { return nil }
+        if name?.hasPrefix("NWJ") == true {
+            chosen = device
+            return chosen
+        }
+        if fallback == nil && services.contains(batteryService) { fallback = device }
+        return nil
+    }
+
+    mutating func scanEnded() -> Device? {
+        guard chosen == nil else { return nil }
+        chosen = fallback
+        return chosen
+    }
+}
+
 // MARK: - Victron history: wire protocol + write allowlist
 
 // The SmartSolar's on-device 30-day daily history, read over a connected GATT
@@ -1028,7 +1067,35 @@ func selftest() -> String? {
     guard found.count == 2, found.allSatisfy({ $0 == frame }) else {
         return "ective reassembly found \(found.count) frames"
     }
-    return victronHistorySelftest()
+    return devicePickSelftest(manufacturer: manufacturer, key: key, wrongKey: wrong)
+        ?? victronHistorySelftest()
+}
+
+func devicePickSelftest(manufacturer: [UInt8], key: [UInt8], wrongKey: [UInt8]) -> String? {
+    guard let ours = parseVictron(manufacturer: manufacturer, name: "ours", rssi: 0, key: key),
+        let theirs = parseVictron(manufacturer: manufacturer, name: "theirs", rssi: 0, key: wrongKey)
+    else { return "pick fixtures" }
+
+    var chargers = VictronPick()
+    chargers.offer(theirs)
+    guard !chargers.settled, chargers.readout?.name == "theirs" else { return "a mismatch alone is not held" }
+    chargers.offer(ours)
+    chargers.offer(theirs)
+    guard chargers.settled, chargers.readout?.name == "ours" else { return "mismatch then match" }
+
+    var batteries = BatteryPick<String>()
+    guard batteries.offer("other", name: nil, services: [batteryService]) == nil,
+        batteries.offer("van", name: "NWJ-1", services: []) == "van",
+        batteries.offer("second", name: "NWJ-2", services: []) == nil,
+        batteries.scanEnded() == nil, batteries.chosen == "van"
+    else { return "FFE0 then NWJ" }
+
+    var unnamed = BatteryPick<String>()
+    guard unnamed.offer("first", name: nil, services: [batteryService]) == nil,
+        unnamed.offer("second", name: nil, services: [batteryService]) == nil,
+        unnamed.scanEnded() == "first", unnamed.chosen == "first"
+    else { return "only FFE0" }
+    return nil
 }
 
 // Frame parser + write allowlist. Fixtures: patlux/ve-smart-telemetry
@@ -1210,16 +1277,15 @@ final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var scanning = false
     private var finished = false
 
-    private var peripheral: CBPeripheral?
+    private typealias Battery = (peripheral: CBPeripheral, name: String, rssi: Int)
+
+    private var batteryPick = BatteryPick<Battery>()
     private var assembler = FrameAssembler()
-    private var batteryName = ""
-    private var batteryRssi = 0
-    private var batteryFound = false
     private var batteryConnected = false
     private var batteryDone = false
     private var batteryFrame: [UInt8]?
 
-    private var victron: VictronReadout?
+    private var victronPick = VictronPick()
     private var victronDone = false
 
     init(victronKey: [UInt8]?, errors: [String]) {
@@ -1271,20 +1337,21 @@ final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             let readout = parseVictron(
                 manufacturer: [UInt8](data), name: name, rssi: rssi, key: victronKey)
         {
-            victron = readout
-            victronDone = true
+            victronPick.offer(readout)
+            victronDone = victronPick.settled
             checkDone()
         }
 
-        guard !batteryFound else { return }
         let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
-        guard name?.hasPrefix("NWJ") == true || services.contains(batteryService) else { return }
-        batteryFound = true
-        batteryName = name ?? ""
-        batteryRssi = rssi
-        self.peripheral = peripheral  // CoreBluetooth does not retain it
-        peripheral.delegate = self
-        central.connect(peripheral, options: nil)
+        if let battery = batteryPick.offer((peripheral, name ?? "", rssi), name: name, services: services) {
+            connect(battery)
+        }
+    }
+
+    // `batteryPick` keeps the peripheral: CoreBluetooth does not retain it.
+    private func connect(_ battery: Battery) {
+        battery.peripheral.delegate = self
+        central.connect(battery.peripheral, options: nil)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -1341,7 +1408,7 @@ final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         guard !batteryDone else { return }
         batteryDone = true
         errors.append(error)
-        if let peripheral = peripheral { central.cancelPeripheralConnection(peripheral) }
+        if let battery = batteryPick.chosen { central.cancelPeripheralConnection(battery.peripheral) }
         checkDone()
     }
 
@@ -1350,7 +1417,9 @@ final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private func endScan() {
         guard !finished else { return }
         central.stopScan()
-        if !batteryFound {
+        if let battery = batteryPick.scanEnded() {
+            connect(battery)
+        } else if batteryPick.chosen == nil {
             batteryDone = true
             errors.append("battery-not-found")
         }
@@ -1368,17 +1437,20 @@ final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         if !scanning && errors.isEmpty { errors.append("bluetooth-unavailable") }
         if !batteryDone && batteryFrame == nil {
             errors.append(
-                !batteryFound ? "battery-not-found" : !batteryConnected ? "battery-connect-failed" : "battery-no-frame")
+                batteryPick.chosen == nil ? "battery-not-found" : !batteryConnected ? "battery-connect-failed" : "battery-no-frame")
         }
-        if victron == nil && scanning && !errors.contains("victron-not-found") {
+        if victronPick.readout == nil && scanning && !errors.contains("victron-not-found") {
             errors.append("victron-not-found")
         }
         let battery: Any =
             batteryFrame.map {
-                ["name": batteryName, "frameHex": hexEncode($0), "rssi": batteryRssi] as [String: Any]
+                [
+                    "name": batteryPick.chosen?.name ?? "", "frameHex": hexEncode($0),
+                    "rssi": batteryPick.chosen?.rssi ?? 0,
+                ] as [String: Any]
             } ?? NSNull()
         let victronJson: Any =
-            victron.map {
+            victronPick.readout.map {
                 [
                     "name": $0.name as Any? ?? NSNull(),
                     "rssi": $0.rssi,
