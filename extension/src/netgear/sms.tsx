@@ -14,6 +14,7 @@ import { RouterSmsMessage, RouterStatus } from "./types";
 import { withAdmin } from "./session";
 import { translate } from "../apple-llm/run";
 import { describeLlmError } from "../apple-llm/parse";
+import { smsDetailMarkdown } from "./sms-view";
 
 function formatSmsTime(iso: string): string {
   if (!iso) return "—";
@@ -112,11 +113,6 @@ export function SmsInbox({
   );
 }
 
-// Model output is attacker-influenced: neutralise link/image/HTML syntax.
-function escapeMarkdown(text: string): string {
-  return text.replace(/[\\[\]<>!`]/g, (c) => `\\${c}`);
-}
-
 function SmsDetail({ message }: { message: RouterSmsMessage }) {
   const [translation, setTranslation] = useState<string | null>(null);
 
@@ -148,23 +144,12 @@ function SmsDetail({ message }: { message: RouterSmsMessage }) {
     toast.hide();
   }
 
-  const markdown = [
-    `# ${message.sender || "Unknown"}`,
-    "",
-    formatSmsTime(message.rxTime),
-    "",
-    message.text,
-    ...(translation
-      ? [
-          "",
-          "---",
-          "",
-          `**English (on-device, may be inaccurate)**`,
-          "",
-          escapeMarkdown(translation),
-        ]
-      : []),
-  ].join("\n");
+  const markdown = smsDetailMarkdown({
+    sender: message.sender,
+    time: formatSmsTime(message.rxTime),
+    text: message.text,
+    translation,
+  });
   return (
     <Detail
       navigationTitle="Message"
