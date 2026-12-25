@@ -90,6 +90,9 @@ const NOT_A_DATE = new Set([
   "wed",
 ]);
 
+// chrono reads "10.11.12" as a date too; the literal parser alone judges those.
+const DOTTED_NUMBER = /^\d+(\.\d+)+\.?$/;
+
 // The German read, else the English one. A read that names a day beats a bare time
 // of day, which the German parser finds inside "tomorrow at 5pm".
 function parseChronoDate(
@@ -99,7 +102,11 @@ function parseChronoDate(
   const hits = [chrono.de, chrono].flatMap((parser) => {
     const hit = parser
       .parse(text, ref, { forwardDate: true })
-      .find((result) => !NOT_A_DATE.has(result.text.toLowerCase()));
+      .find(
+        (result) =>
+          !NOT_A_DATE.has(result.text.toLowerCase()) &&
+          !DOTTED_NUMBER.test(result.text),
+      );
     return hit ? [hit] : [];
   });
   const namesDay = hits.find(
@@ -109,7 +116,8 @@ function parseChronoDate(
 }
 
 // DD.MM[.YY[YY]], read before chrono. A day its month does not have ("31.04",
-// "version 1.0") is skipped and the next match is read.
+// "version 1.0") is skipped and the next match is read, and so is a short year
+// before this one: "1.3.12" is a version.
 function parseGermanDateLiteral(
   text: string,
   refDate: Date,
@@ -127,6 +135,7 @@ function parseGermanDateLiteral(
     if (match[3]) {
       const raw = parseInt(match[3], 10);
       year = raw < 100 ? 2000 + raw : raw;
+      if (match[3].length < 4 && year < refDate.getFullYear()) continue;
     }
     const candidate = new Date(year, month, day, 12, 0, 0);
     if (!match[3]) {

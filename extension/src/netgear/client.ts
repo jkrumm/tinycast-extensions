@@ -11,6 +11,10 @@ import {
 import { WifiCredentials } from "./wifi";
 import { isRouterRejection } from "./errors";
 
+// Logins run one after another: two at once would both read Guest and both
+// post, and the second post logs the session out again.
+let loginQueue: Promise<unknown> = Promise.resolve();
+
 const ACCESS_WRITE_DENY = 2;
 const ACCESS_DELETE_DENY = 4;
 
@@ -181,8 +185,14 @@ export class NetgearClient {
   // So this only posts when the session isn't Admin yet, and verifies the
   // result. The password is kept so `action()` can re-elevate a session
   // that expired or was toggled by another process sharing the cookie jar.
-  async login(password: string): Promise<RouterStatus> {
+  login(password: string): Promise<RouterStatus> {
     this.password = password;
+    const turn = loginQueue.then(() => this.elevate(password));
+    loginQueue = turn.catch(() => {});
+    return turn;
+  }
+
+  private async elevate(password: string): Promise<RouterStatus> {
     const model = await this.getModel();
     if (model.session.userRole === "Admin") return parseStatus(model);
     await this.transport.postForm(

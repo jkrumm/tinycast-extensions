@@ -99,6 +99,31 @@ describe("session and login", () => {
     expect((await client.getStatus()).userRole).toBe("Admin");
   });
 
+  it("two clients that log in at once post the password once", async () => {
+    const jar = join(jarDir, "shared.jar");
+    const on = () =>
+      new NetgearClient({
+        host: fake.url,
+        transport: new CurlNetgearHttp(jar),
+      });
+    await on().getStatus(); // the session cookie both then share
+    const results = await Promise.all([
+      on().login(PASSWORD),
+      on().login(PASSWORD),
+    ]);
+    expect(results.map((s) => s.userRole)).toEqual(["Admin", "Admin"]);
+    expect(fake.state.requests.filter((r) => r.method === "POST")).toHaveLength(
+      1,
+    );
+  });
+
+  it("a refused login does not block the next one", async () => {
+    const refused = client.login("nope");
+    const next = client.login(PASSWORD);
+    await expect(refused).rejects.toThrow(/login failed/);
+    expect((await next).userRole).toBe("Admin");
+  });
+
   it("re-elevates and retries an action whose session was logged out", async () => {
     const jar = join(jarDir, "shared.jar");
     const client = new NetgearClient({

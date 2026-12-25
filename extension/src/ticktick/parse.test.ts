@@ -289,6 +289,20 @@ describe("German absolute dates DD.MM[.YY[YY]]", () => {
     expect(r.title).toBe("urlaub buchen");
   });
 
+  it.each(["bun 1.3.12 bump", "update to 10.11.12"])(
+    "a version is no date: %s",
+    (input) => {
+      const r = parseAt(input);
+      expect(r.dueDate).toBeNull();
+      expect(r.title).toBe(input);
+    },
+  );
+
+  it("a last part that is this year or later stays a date", () => {
+    expect(localDateStr(parseAt("1.3.26 x").dueDate!)).toBe("2026-03-01");
+    expect(localDateStr(parseAt("10.11.27 x").dueDate!)).toBe("2027-11-10");
+  });
+
   it("strips date from title", () => {
     const r = parseAt("call dentist 12.03");
     expect(r.dueDate).not.toBeNull();

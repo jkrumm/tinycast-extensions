@@ -85,7 +85,8 @@ async function readStatus(refusal: Refusal): Promise<RouterStatus> {
   if (status.userRole === "Admin") refusal.current = null;
   else if (!refusal.current) {
     const password = await getPassword({ toast: false });
-    if (password) {
+    // Read again: another read may have been refused while this one waited.
+    if (password && !refusal.current) {
       try {
         status = await client.login(password);
         // Best-effort, every time this command elevates to Admin — so the Mac
