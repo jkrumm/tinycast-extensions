@@ -11,7 +11,7 @@ import {
   showToast,
 } from "@raycast/api";
 import { useCachedPromise } from "@raycast/utils";
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { PrintJob, PrinterView } from "./print/parse";
 import {
   cancelAllConfirmation,
@@ -49,8 +49,9 @@ export default function Printer() {
     isLoading,
     revalidate,
   } = useCachedPromise(loadPrinter, [], options);
-  // Read once when the view opens (see loadSelection): never revalidated.
-  const { data: selection } = useCachedPromise(loadSelection, [], options);
+  // Read once when the view opens (see loadSelection) and never cached: an
+  // earlier launch's list must not reach the printer. Print waits for this read.
+  const [selection] = useState(() => loadSelection());
 
   const busy = useRef(false);
   busy.current = isLoading;
@@ -62,12 +63,11 @@ export default function Printer() {
     return () => clearInterval(timer);
   }, [interval, revalidate]);
 
-  const finderPaths = selection ?? [];
   const jobs = view?.ok ? view.jobs : [];
 
   const print = (sides: "two-sided" | "one-sided") => async () => {
-    await runWithToast("Sending to the printer", () =>
-      printSelection(sides, finderPaths),
+    await runWithToast("Sending to the printer", async () =>
+      printSelection(sides, await selection),
     );
     revalidate();
   };

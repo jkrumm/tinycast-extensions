@@ -7,7 +7,7 @@ vi.mock("../lib/argo", () => ({ argoFetch }));
 vi.mock("../paper/run", () => ({ runPaper }));
 
 import { loadInbox, runFlowAction } from "./view-run";
-import type { ViewAction } from "./view";
+import { ACTION_IDS, ViewAction } from "./view";
 
 const DECIDE: ViewAction = {
   id: "decide-single",
@@ -61,5 +61,44 @@ describe("runFlowAction with a review decision", () => {
       ok: false,
       message: "not in review",
     });
+  });
+});
+
+const start = (mode: string) => ["scan", "start", "--mode", mode];
+
+// Every id the view offers, with the paper verb it runs; null has none.
+const VERBS: [string, ViewAction["confirm"], string[] | null][] = [
+  ["scan-document", undefined, start("feeder")],
+  ["scan-fronts", undefined, start("fronts")],
+  ["scan-flatbed", undefined, start("flatbed")],
+  ["scan-backs", undefined, start("backs")],
+  ["scan-more", undefined, start("more")],
+  ["submit", "submit", ["scan", "submit"]],
+  ["submit", "attention", ["scan", "submit", "--force"]],
+  ["submit-fronts", "submit", ["scan", "submit"]],
+  ["discard", "discard", ["scan", "discard"]],
+  ["open-log", undefined, null],
+  ["refresh", undefined, null],
+];
+
+describe("runFlowAction with a paper verb", () => {
+  it("names every action id", () => {
+    expect(new Set(VERBS.map(([id]) => id))).toEqual(new Set(ACTION_IDS));
+  });
+
+  it.each(VERBS)("%s (confirm: %s)", async (id, confirm, args) => {
+    runPaper.mockResolvedValue('{"ok":true,"message":"Done"}');
+    const result = await runFlowAction({ id, title: id, confirm });
+    if (args) {
+      expect(result).toEqual({ ok: true, message: "Done" });
+      expect(runPaper.mock.calls).toEqual([[args, expect.any(Number)]]);
+    } else {
+      expect(result).toEqual({
+        ok: false,
+        message: `No paper verb for ${id}`,
+      });
+      expect(runPaper).not.toHaveBeenCalled();
+    }
+    expect(argoFetch).not.toHaveBeenCalled();
   });
 });

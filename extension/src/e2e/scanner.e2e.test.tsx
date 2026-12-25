@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isValidElement, ReactElement, ReactNode } from "react";
+import { act, isValidElement, ReactElement, ReactNode } from "react";
 import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import { ActionPanel, List } from "@raycast/api";
 import { assertNoBadSubstrings, renderCommand, waitFor } from "./render";
@@ -9,18 +9,19 @@ import { FIXTURES, SILENT, ScanFixture } from "../scan/fixtures";
 const state = vi.hoisted(() => ({
   fixture: null as unknown as ScanFixture,
   runFlowAction: vi.fn(),
+  loadCheck: vi.fn(),
 }));
 
 vi.mock("../scan/view-run", () => ({
   loadScan: () => Promise.resolve(state.fixture.scan),
-  loadCheck: () => Promise.resolve(state.fixture.check),
+  loadCheck: state.loadCheck,
   loadInbox: () => Promise.resolve(state.fixture.inbox),
   loadLog: () => Promise.resolve({ ok: true, lines: ["scan started"] }),
-  runAction: vi.fn(),
   runFlowAction: state.runFlowAction,
 }));
 
 import Scanner from "../scanner";
+import { POLL_SCAN_IDLE_MS } from "../scan/view";
 
 // The titles of the actions in an ActionPanel, in order (sections are skipped).
 function actionTitles(node: ReactNode): string[] {
@@ -46,8 +47,11 @@ function elements(node: ReactNode, title: string): ReactElement[] {
   return props.title === title ? [node] : elements(props.children, title);
 }
 
+state.loadCheck.mockImplementation(() => Promise.resolve(state.fixture.check));
+
 let renderer: ReactTestRenderer | null = null;
 afterEach(() => {
+  vi.useRealTimers();
   renderer?.unmount();
   renderer = null;
 });
@@ -321,5 +325,26 @@ describe("scanner view", () => {
     expect(rowIn(r, "Inbox", "Inbox unavailable").props.subtitle).toBe(
       "paper did not answer in time",
     );
+  });
+
+  it("does not start a check while one runs, however slow it is", async () => {
+    let answer!: () => void;
+    state.loadCheck.mockClear();
+    state.loadCheck.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(FIXTURES.idle.check);
+        }),
+    );
+    state.fixture = FIXTURES.idle;
+    vi.useFakeTimers();
+    renderer = await renderCommand(<Scanner />);
+
+    await act(() => vi.advanceTimersByTimeAsync(4 * POLL_SCAN_IDLE_MS));
+    expect(state.loadCheck).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer());
+    await act(() => vi.advanceTimersByTimeAsync(POLL_SCAN_IDLE_MS));
+    expect(state.loadCheck).toHaveBeenCalledTimes(2);
   });
 });

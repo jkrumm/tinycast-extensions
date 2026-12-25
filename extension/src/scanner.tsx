@@ -328,11 +328,11 @@ export default function Scanner() {
     revalidate: revalidateScan,
   } = useCachedPromise(loadScan, [], options);
   const mode = scan?.ok ? checkMode(scan) : null;
-  const { data: check, revalidate: revalidateCheck } = useCachedPromise(
-    checkFor,
-    [mode],
-    options,
-  );
+  const {
+    data: check,
+    isLoading: checkLoading,
+    revalidate: revalidateCheck,
+  } = useCachedPromise(checkFor, [mode], options);
   const {
     data: inbox,
     isLoading: inboxLoading,
@@ -345,6 +345,9 @@ export default function Scanner() {
   const previous = useRef<ScanState | undefined>(undefined);
   const scanBusy = useRef(false);
   const inboxBusy = useRef(false);
+  // A check can outlast the poll; a new one would drop it before it answers.
+  const checkBusy = useRef(false);
+  checkBusy.current = checkLoading;
   scanBusy.current = scanLoading;
   inboxBusy.current = inboxLoading;
 
@@ -356,7 +359,7 @@ export default function Scanner() {
     const timer = setInterval(() => {
       if (scanBusy.current) return;
       revalidateScan();
-      if (mode) revalidateCheck();
+      if (mode && !checkBusy.current) revalidateCheck();
     }, scanInterval);
     return () => clearInterval(timer);
   }, [scanInterval, mode, revalidateScan, revalidateCheck]);

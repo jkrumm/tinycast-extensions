@@ -6,13 +6,14 @@
 //   queue are this machine's hardware.
 //   the inbox list and the review decisions: Argo's document routes
 //   (`/paper/inbox`), through lib/argo.ts.
-// Reads time out at 15 s, the paper verbs that change something at 60 s. A
+// Reads time out at 15 s, the paper verbs that change something at 60 s
+// (paper/actions.ts). A
 // decision has no client timeout: filing a mail attachment takes minutes and the
 // route has its own guard, so giving up early would report a failure that applied.
 
 import { argoFetch } from "../lib/argo";
 import { ScanMode, scanDiscard, scanStart, scanSubmit } from "../paper/actions";
-import { PaperResult, parseResult } from "../paper/result";
+import { PaperResult } from "../paper/result";
 import { runPaper } from "../paper/run";
 import {
   InboxState,
@@ -29,7 +30,6 @@ import {
 import { DecideRequest, scanModeOf, ViewAction } from "./view";
 
 const READ_TIMEOUT_MS = 15_000;
-const ACTION_TIMEOUT_MS = 60_000;
 
 export async function loadScan(): Promise<ScanState> {
   return parseScanState(await runPaper(["scan", "status"], READ_TIMEOUT_MS));
@@ -74,13 +74,6 @@ export async function loadLog(): Promise<ScanLog> {
   );
 }
 
-export async function runAction(
-  args: string[],
-  timeoutMs: number,
-): Promise<PaperResult> {
-  return parseResult(await runPaper(args, timeoutMs));
-}
-
 // One allowlisted action, through the call it names. A review decision sends its
 // request to Argo; the scan verbs go through paper/actions.
 export async function runFlowAction(action: ViewAction): Promise<PaperResult> {
@@ -91,5 +84,5 @@ export async function runFlowAction(action: ViewAction): Promise<PaperResult> {
     return scanSubmit(runPaper, { force: action.confirm === "attention" });
   }
   if (action.id === "discard") return scanDiscard(runPaper);
-  return runAction(action.args, ACTION_TIMEOUT_MS);
+  return { ok: false, message: `No paper verb for ${action.id}` };
 }

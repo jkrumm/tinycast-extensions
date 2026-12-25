@@ -27,10 +27,7 @@ export interface PrintJob {
   id: string; // `<queue>-<n>`, the id `paper print cancel` takes
   title: string;
   state: JobState;
-  reasons: string[];
-  user: string;
   submittedAt: number | null; // epoch seconds (CUPS' time-at-creation)
-  sheets: number | null;
 }
 
 const PRINTER_STATES = ["idle", "processing", "stopped"] as const;
@@ -59,19 +56,16 @@ const isJobState = (value: unknown): value is JobState =>
   (JOB_STATES as readonly unknown[]).includes(value);
 
 function decodeJob(value: Record<string, unknown>): PrintJob | null {
-  const { id, title, state, reasons, user, submittedAt, sheets } = value;
+  const { id, title, state, submittedAt } = value;
   if (
     !isString(id) ||
     !isString(title) ||
     !isJobState(state) ||
-    !isStringList(reasons) ||
-    !isString(user) ||
-    !isNumberOrNull(submittedAt) ||
-    !isNumberOrNull(sheets)
+    !isNumberOrNull(submittedAt)
   ) {
     return null;
   }
-  return { id, title, state, reasons, user, submittedAt, sheets };
+  return { id, title, state, submittedAt };
 }
 
 // The `paper print status` answer. Anything it does not recognise is an error

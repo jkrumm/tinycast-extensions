@@ -33,7 +33,14 @@ describe("parsePrinterView", () => {
       reasons: [],
       tonerPercent: 100,
       tonerLow: false,
-      jobs: [job],
+      jobs: [
+        {
+          id: job.id,
+          title: job.title,
+          state: job.state,
+          submittedAt: job.submittedAt,
+        },
+      ],
     });
   });
 
@@ -51,7 +58,7 @@ describe("parsePrinterView", () => {
       }),
     );
     expect(view.ok && view.tonerPercent).toBeNull();
-    expect(view.ok && view.jobs).toEqual([job]);
+    expect(view.ok && view.jobs.map((decoded) => decoded.id)).toEqual([job.id]);
   });
 
   it("reports paper's own refusal", () => {

@@ -347,6 +347,27 @@ describe("journey", () => {
     });
   });
 
+  it("says the inbox was not read, also right after a submit", () => {
+    const scan = scanWith({
+      lastResult: {
+        at: NOW - 3 * MIN,
+        action: "submit",
+        ok: true,
+        message: "Filed: 9 pages",
+      },
+      actions: FOOTER,
+    });
+    const failed = { ok: false, message: "unavailable" } as const;
+    expect(journey(scan, EMPTY_FEEDER, failed, NOW)[3]).toMatchObject({
+      state: "failed",
+      subtitle: "The inbox was not read",
+    });
+    expect(journey(scan, EMPTY_FEEDER, undefined, NOW)[3]).toMatchObject({
+      state: "current",
+      subtitle: "Reading the inbox…",
+    });
+  });
+
   it("is not done for a submit older than 15 minutes", () => {
     const scan = scanWith({
       lastResult: {
@@ -463,13 +484,13 @@ describe("flowActions", () => {
         ],
       }),
     );
-    expect(actions.primary?.title).toBe("Scan Backs");
     expect(actions.main.map((a) => a.title)).toEqual([
+      "Scan Backs",
       "Scan More (Append Pages)",
       "Submit Fronts Only",
       "Discard Scan",
     ]);
-    expect(actions.main[2]).toMatchObject({
+    expect(actions.main[3]).toMatchObject({
       id: "discard",
       confirm: "discard",
     });
@@ -489,13 +510,9 @@ describe("flowActions", () => {
       ],
     });
     const actions = flowActions(scan);
-    expect(actions.primary).toEqual({
-      id: "submit",
-      title: "Submit Scan",
-      args: ["scan", "submit"],
-      confirm: "submit",
-    });
-    expect(actions.main).toEqual([]);
+    expect(actions.main).toEqual([
+      { id: "submit", title: "Submit Scan", confirm: "submit" },
+    ]);
     expect(JSON.stringify(actions)).not.toContain("rm -rf");
   });
 
@@ -508,15 +525,13 @@ describe("flowActions", () => {
         ),
         actions: [{ id: "submit", group: "main", command: "x" }],
       });
-    expect(flowActions(submit(false)).primary).toMatchObject({
+    expect(flowActions(submit(false)).main[0]).toMatchObject({
       id: "submit",
       confirm: "submit",
-      args: ["scan", "submit"],
     });
-    expect(flowActions(submit(true)).primary).toMatchObject({
+    expect(flowActions(submit(true)).main[0]).toMatchObject({
       id: "submit",
       confirm: "attention",
-      args: ["scan", "submit"],
     });
   });
 
@@ -529,11 +544,11 @@ describe("flowActions", () => {
       ],
     });
     const actions = flowActions(scan);
-    expect(actions.primary).toMatchObject({
+    expect(actions.main[0]).toMatchObject({
       id: "submit-fronts",
       confirm: "submit",
     });
-    expect(actions.main[0]).toMatchObject({
+    expect(actions.main[1]).toMatchObject({
       id: "discard",
       confirm: "discard",
     });
@@ -674,9 +689,9 @@ describe("checkMode", () => {
     expect(checkMode(IDLE)).toBe("feeder");
   });
 
-  it("checks the scan of the first main action that starts one", () => {
-    expect(checkMode(FIXTURES.frontsPending.scan)).toBe("backs");
-    expect(checkMode(FIXTURES.twoPartsPending.scan)).toBe("more");
+  it("is null while a scan is pending: nothing reads the check then", () => {
+    expect(checkMode(FIXTURES.frontsPending.scan)).toBeNull();
+    expect(checkMode(FIXTURES.twoPartsPending.scan)).toBeNull();
   });
 
   it("is null while scanning and when paper did not answer", () => {

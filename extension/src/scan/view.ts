@@ -34,14 +34,13 @@ export interface DecideRequest {
   body: { single: true } | { split: string };
 }
 
-// A flow action runs paper (`args`); a decision carries a `request`.
+// A flow action is run by its id (view-run.ts); a decision carries a `request`.
 export type ViewAction = {
   id: string;
   title: string;
   confirm?: "discard" | "attention" | "submit";
-} & (
-  { args: string[]; request?: never } | { args?: never; request: DecideRequest }
-);
+  request?: DecideRequest;
+};
 
 // Ids paper may offer, each with the one call the view makes for it.
 const SCAN_MODE_BY_ID = new Map<string, ScanMode>([
@@ -52,37 +51,20 @@ const SCAN_MODE_BY_ID = new Map<string, ScanMode>([
   ["scan-more", "more"],
 ]);
 
-const scanArgs = (mode: ScanMode): string[] => [
-  "scan",
-  "start",
-  "--mode",
-  mode,
-];
-
-const ALLOWED = new Map<
-  string,
-  { title: string; args: string[]; confirm?: "discard" }
->([
-  ["scan-document", { title: "Scan Document", args: scanArgs("feeder") }],
-  [
-    "scan-fronts",
-    { title: "Scan Fronts (Double-Sided Stack)", args: scanArgs("fronts") },
-  ],
-  ["scan-flatbed", { title: "Scan Flatbed", args: scanArgs("flatbed") }],
-  ["scan-backs", { title: "Scan Backs", args: scanArgs("backs") }],
-  ["scan-more", { title: "Scan More (Append Pages)", args: scanArgs("more") }],
-  ["submit", { title: "Submit Scan", args: ["scan", "submit"] }],
-  ["submit-fronts", { title: "Submit Fronts Only", args: ["scan", "submit"] }],
-  [
-    "discard",
-    { title: "Discard Scan", args: ["scan", "discard"], confirm: "discard" },
-  ],
-  [
-    "open-log",
-    { title: "Open Scan Log", args: ["scan", "log", "--lines", "60"] },
-  ],
-  ["refresh", { title: "Refresh", args: ["scan", "status"] }],
+const ALLOWED = new Map<string, { title: string; confirm?: "discard" }>([
+  ["scan-document", { title: "Scan Document" }],
+  ["scan-fronts", { title: "Scan Fronts (Double-Sided Stack)" }],
+  ["scan-flatbed", { title: "Scan Flatbed" }],
+  ["scan-backs", { title: "Scan Backs" }],
+  ["scan-more", { title: "Scan More (Append Pages)" }],
+  ["submit", { title: "Submit Scan" }],
+  ["submit-fronts", { title: "Submit Fronts Only" }],
+  ["discard", { title: "Discard Scan", confirm: "discard" }],
+  ["open-log", { title: "Open Scan Log" }],
+  ["refresh", { title: "Refresh" }],
 ]);
+
+export const ACTION_IDS: readonly string[] = [...ALLOWED.keys()];
 
 export function scanModeOf(id: string): ScanMode | null {
   return SCAN_MODE_BY_ID.get(id) ?? null;
@@ -296,7 +278,10 @@ function filingStep(
   nowMs: number,
 ): Step {
   const title = "Filing";
-  const waiting = inbox?.ok ? inbox.waiting.length : 0;
+  if (inbox && !inbox.ok) {
+    return step("filing", title, "The inbox was not read", "failed");
+  }
+  const waiting = inbox?.waiting.length ?? 0;
   if (waiting > 0) {
     return step(
       "filing",
@@ -306,6 +291,9 @@ function filingStep(
     );
   }
   if (recentSubmit(scan, nowMs, FILED_WINDOW_MS)) {
+    if (!inbox) {
+      return step("filing", title, "Reading the inbox…", "current");
+    }
     return step("filing", title, "Picked up by the pipeline", "done");
   }
   return step(
@@ -405,14 +393,11 @@ export function tileStatus(scan: ScanState): string {
 }
 
 // The scan mode of the first action that starts a scan: the check runs for it.
-// Null while scanning, or when the flow offers no scan.
+// Null while scanning or while a scan is pending (nothing reads the check then),
+// or when the flow offers no scan.
 export function checkMode(scan: ScanState): ScanMode | null {
-  if (!scan.ok || isScanning(scan)) return null;
-  const actions = flowActions(scan);
-  const ordered = [actions.primary, ...actions.main].filter(
-    (action): action is ViewAction => action !== undefined,
-  );
-  const modes = ordered.flatMap((action) => {
+  if (!scan.ok || scan.pending || isScanning(scan)) return null;
+  const modes = flowActions(scan).main.flatMap((action) => {
     const mode = scanModeOf(action.id);
     return mode ? [mode] : [];
   });
@@ -420,7 +405,6 @@ export function checkMode(scan: ScanState): ScanMode | null {
 }
 
 export interface FlowActions {
-  primary?: ViewAction;
   main: ViewAction[];
   newScan: ViewAction[];
   footer: ViewAction[];
@@ -438,7 +422,6 @@ function viewAction(id: string, attention: boolean): ViewAction | null {
   return {
     id,
     title: entry.title,
-    args: entry.args,
     ...(confirm ? { confirm } : {}),
   };
 }
@@ -455,10 +438,8 @@ export function flowActions(scan: ScanState): FlowActions {
       const view = viewAction(action.id, attention);
       return view ? [view] : [];
     });
-  const main = byGroup("main");
   return {
-    primary: main[0],
-    main: main.slice(1),
+    main: byGroup("main"),
     newScan: byGroup("new-scan"),
     footer: byGroup("footer"),
   };
@@ -512,14 +493,13 @@ const ROW_TEXT = new Map<
   ["discard", { icon: "discard", subtitle: () => "Drop the pending scan" }],
 ]);
 
-// The main actions as rows, the primary first. Nothing while a scan runs or
+// The main actions as rows, in paper's order. Nothing while a scan runs or
 // when paper did not answer: the running row stands for the scan instead.
 export function actionRows(scan: ScanState): ActionRow[] {
   if (!scan.ok || isScanning(scan)) return [];
   const summary = pendingSummary(scan);
   const flow = flowActions(scan);
-  return [flow.primary, ...flow.main].flatMap((action) => {
-    if (!action) return [];
+  return flow.main.flatMap((action) => {
     const text = ROW_TEXT.get(action.id);
     return text
       ? [{ action, subtitle: text.subtitle(summary), icon: text.icon }]
