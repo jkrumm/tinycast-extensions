@@ -7,7 +7,12 @@ import {
 } from "./types";
 
 export const client = {
-  getProjects: () => argoFetch<TickTickProject[]>("/ticktick/projects"),
+  // Every list a task can be read from or filed in: no closed and no note list.
+  // The inbox is not among them, argo's project list leaves it out.
+  getProjects: () =>
+    argoFetch<TickTickProject[]>("/ticktick/projects").then((projects) =>
+      projects.filter((p) => p.closed !== true && p.kind !== "NOTE"),
+    ),
 
   getProjectData: (projectId: string) =>
     argoFetch<TickTickProjectData>(`/ticktick/projects/${projectId}/data`),

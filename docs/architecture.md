@@ -8,8 +8,8 @@ usage) and the secrets chain (TickTick, Netgear, Victron) where useful.
 
 | Command | Mode | Entry | Feature modules | Data source |
 |-|-|-|-|-|
-| `my-tasks` | view | `src/my-tasks.tsx` | `ticktick/{client,types,format,search,create-task}.ts(x)` | argo `/ticktick/*` |
-| `quick-add` | view | `src/quick-add.tsx` | `ticktick/{client,types,format,parse}.ts` | argo `/ticktick/*` |
+| `my-tasks` | view | `src/my-tasks.tsx` | `ticktick/{client,load,types,format,search,edit,edit-task}.ts(x)` | argo `/ticktick/*` |
+| `quick-add` | view | `src/quick-add.tsx` | `ticktick/{client,types,format,parse,target}.ts` | argo `/ticktick/*` |
 | `ticktick-menu-bar` | menu-bar | `src/ticktick-menu-bar.tsx` | `ticktick/{client,types,format}.ts` | argo `/ticktick/*` |
 | `claude-usage` | view | `src/claude-usage.tsx` | `usage/{quota,limits,spend,aggregate,format,heroes,types}.ts`, `lib/svg.ts` | `claude-account usage --json` (`usage/local.ts`) + argo `/agents/overview`, `/usage/*` |
 | `claude-usage-menu-bar` | menu-bar, `interval: 2m` | `src/claude-usage-menu-bar.tsx` | `usage/{quota,limits,spend,aggregate,format,types}.ts` | same as above |
@@ -35,7 +35,7 @@ usage) and the secrets chain (TickTick, Netgear, Victron) where useful.
 | `print-*` | no-view (3) | `src/print-selection.tsx`, `src/print-selection-simplex.tsx`, `src/print-cancel.tsx` | `paper/command.ts` → `paper/actions.ts` (one `paper print` per Finder file, HUD the message) | the same `paper`; Finder selection through `getSelectedFinderItems` |
 | `hub` | view | `src/hub.tsx` | reads every feature module above, one tile each | all of the above, loaded independently per tile |
 
-Shared: `lib/argo.ts` (bearer-authed fetch client, `prefs()`, `useAuthHeaders()`),
+Shared: `lib/argo.ts` (bearer-authed fetch client, `prefs()`),
 `lib/secrets.ts` (override → Keychain → 1Password resolution chain, pure),
 `lib/svg.ts` + `lib/chart/` (chart/hero/tile SVG library, pure — see the svg-charts skill), `lib/preferences.ts` (the
 `Preferences` interface, matches `package.json`'s `preferences` array).

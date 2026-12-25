@@ -10,6 +10,15 @@ const loadOpenTasksMock = vi.fn<() => Promise<OpenTasksResult>>();
 vi.mock("../ticktick/load", () => ({
   loadOpenTasks: () => loadOpenTasksMock(),
 }));
+const updateTask = vi.fn(async (_id: string, data: object) => ({
+  title: "",
+  ...data,
+}));
+vi.mock("../ticktick/client", () => ({
+  client: {
+    updateTask: (id: string, data: object) => updateTask(id, data),
+  },
+}));
 
 import MyTasks from "../my-tasks";
 
@@ -110,5 +119,40 @@ describe("my-tasks command", () => {
       items.map((i) => String(i.title)).join(", "),
       "my-tasks offline item titles",
     );
+  });
+
+  it("shows the error, not an empty list, when the first load fails", async () => {
+    loadOpenTasksMock.mockRejectedValue(new Error("ECONNREFUSED"));
+    const renderer = await renderCommand(<MyTasks />);
+    await waitFor(
+      () => renderer.root.findByType(List).props.isLoading === false,
+    );
+    const empty = renderer.root.findByType(List.EmptyView).props;
+    expect(empty.title).toBe("TickTick nicht erreichbar");
+    expect(empty.description).toContain("ECONNREFUSED");
+  });
+
+  it("sends the task's projectId with quick changes and reads again", async () => {
+    loadOpenTasksMock.mockResolvedValue({
+      projects: [project],
+      tasks: [task({})],
+    });
+    const renderer = await renderCommand(<MyTasks />);
+    await waitFor(
+      () => renderer.root.findByType(List).props.isLoading === false,
+    );
+    for (const title of ["Hoch", "Morgen"]) {
+      const action = renderer.root
+        .findAllByType(Action)
+        .find((a) => a.props.title === title)!;
+      await act(async () => {
+        await action.props.onAction();
+      });
+    }
+    expect(updateTask.mock.calls.map(([, data]) => data)).toEqual([
+      expect.objectContaining({ priority: 5, projectId: "p1" }),
+      expect.objectContaining({ projectId: "p1", dueDate: expect.any(String) }),
+    ]);
+    expect(loadOpenTasksMock).toHaveBeenCalledTimes(3);
   });
 });

@@ -11,6 +11,7 @@ import { useCachedPromise } from "@raycast/utils";
 import { useState, useMemo } from "react";
 import { prefs } from "./lib/argo";
 import { client } from "./ticktick/client";
+import { defaultTarget } from "./ticktick/target";
 import { parse } from "./ticktick/parse";
 import { formatDue, priorityLabel } from "./ticktick/format";
 import { stamped } from "./lib/freshness";
@@ -29,16 +30,17 @@ export default function QuickAdd() {
     onError: () => {},
   });
   const projects = projectsData?.data ?? [];
-  const defaultProjectId = prefs().defaultProjectId ?? projects[0]?.id ?? "";
+  const defaultProjectId = defaultTarget(
+    prefs().defaultProjectId,
+    projectsData?.data,
+  );
 
   const parsed = useMemo(() => parse(input, projects), [input, projects]);
 
-  const resolvedProject =
-    parsed.project ??
-    (defaultProjectId
-      ? projects.find((p) => p.id === defaultProjectId)
-      : null) ??
-    null;
+  const projectId = parsed.project?.id ?? defaultProjectId;
+  const projectName = projectId
+    ? (projects.find((p) => p.id === projectId)?.name ?? "—")
+    : "Inbox";
 
   const dateLabel = parsed.dueDate
     ? (formatDue(parsed.dueDate.toISOString()) ??
@@ -52,14 +54,6 @@ export default function QuickAdd() {
     const title = parsed.title.trim() || input.trim();
     if (!title) {
       await showToast({ style: Toast.Style.Failure, title: "Titel fehlt" });
-      return;
-    }
-    const projectId = resolvedProject?.id ?? defaultProjectId;
-    if (!projectId) {
-      await showToast({
-        style: Toast.Style.Failure,
-        title: "Kein Projekt — Standard in den Einstellungen setzen",
-      });
       return;
     }
     setIsSubmitting(true);
@@ -113,7 +107,7 @@ export default function QuickAdd() {
 
       <Form.Description
         title="Projekt"
-        text={`${resolvedProject?.name ?? "—"}${projectsError ? " (offline)" : ""}`}
+        text={`${projectName}${projectsError ? " (offline)" : ""}`}
       />
       <Form.Description title="Datum" text={dateLabel ?? "—"} />
       <Form.Description

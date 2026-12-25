@@ -52,7 +52,7 @@ const PROJECTS: TickTickProject[] = [
   },
 ];
 
-function parseAt(input: string, refDate = REF_DATE) {
+function parseAt(input: string, refDate = REF_DATE, projects = PROJECTS) {
   // Monkey-patch Date to control "now"
   const OrigDate = globalThis.Date;
 
@@ -71,7 +71,7 @@ function parseAt(input: string, refDate = REF_DATE) {
   } as unknown as typeof Date;
   globalThis.Date = MockDate;
   try {
-    return parse(input, PROJECTS);
+    return parse(input, projects);
   } finally {
     globalThis.Date = OrigDate;
   }
@@ -488,4 +488,35 @@ describe("impossible DD.MM", () => {
     expect(localDateStr(r.dueDate!)).toBe("2027-03-12");
     expect(r.title).toBe("version 1.0 release");
   });
+});
+
+// ─── Words that only look like a list or a date ──────────────────────────────
+
+describe("words of the title stay", () => {
+  const emojiWork = [{ ...PROJECTS[3], name: "💼Work" }];
+
+  it.each([
+    ["Book flights", PROJECTS],
+    ["Fork repo", PROJECTS],
+    ["Fork repo", emojiWork],
+  ])("%s names no list", (input, projects) => {
+    const r = parseAt(input, REF_DATE, projects);
+    expect(r.project).toBeNull();
+    expect(r.title).toBe(input);
+  });
+
+  it("a whole list name is taken without its emoji", () => {
+    const r = parseAt("work call Tom", REF_DATE, emojiWork);
+    expect(r.project?.name).toBe("💼Work");
+    expect(r.title).toBe("call Tom");
+  });
+
+  it.each(["update to 1.2.3", "ping 10.1.2.3", "release 1.2.3."])(
+    "%s has no date",
+    (input) => {
+      const r = parseAt(input);
+      expect(r.dueDate).toBeNull();
+      expect(r.title).toBe(input);
+    },
+  );
 });

@@ -1,5 +1,4 @@
 import { getPreferenceValues } from "@raycast/api";
-import { usePromise } from "@raycast/utils";
 import { Preferences } from "./preferences";
 import { getSecret } from "./secrets";
 
@@ -30,27 +29,6 @@ async function authHeader(): Promise<Record<string, string>> {
   return {
     "Content-Type": "application/json",
     Authorization: `Bearer ${token}`,
-  };
-}
-
-// For the few call sites still using @raycast/utils's `useFetch` directly
-// (its `headers` option is a plain object, not awaitable) — resolves the
-// bearer token once via the secrets chain and reports it back through
-// `isLoading`/`execute` gating instead.
-export function useAuthHeaders(): {
-  headers: Record<string, string> | undefined;
-  isLoading: boolean;
-  ready: boolean;
-} {
-  const { data: token, isLoading } = usePromise(() =>
-    getSecret("apiToken", prefs()),
-  );
-  return {
-    headers: token
-      ? { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
-      : undefined,
-    isLoading,
-    ready: !!token,
   };
 }
 

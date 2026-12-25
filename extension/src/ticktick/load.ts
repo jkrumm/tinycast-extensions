@@ -1,5 +1,5 @@
 import { client as defaultClient } from "./client";
-import { TickTickProject, TickTickTask } from "./types";
+import { TickTickProject, TickTickProjectData, TickTickTask } from "./types";
 
 export interface OpenTasksResult {
   projects: TickTickProject[];
@@ -17,9 +17,34 @@ export async function loadOpenTasks(
   ticktickClient: TickTickClient = defaultClient,
 ): Promise<OpenTasksResult> {
   const projects = await ticktickClient.getProjects();
-  const results = await Promise.all(
-    projects.map((p) => ticktickClient.getProjectData(p.id)),
+  const [inbox, ...results] = await Promise.all(
+    ["inbox", ...projects.map((p) => p.id)].map((id) =>
+      ticktickClient.getProjectData(id),
+    ),
   );
-  const tasks = results.flatMap((r) => r.tasks).filter((t) => t.status === 0);
-  return { projects, tasks };
+  const open = (data: TickTickProjectData) =>
+    (data.tasks ?? []).filter((t) => t.status === 0);
+  const inboxTasks = open(inbox);
+  const tasks = [...results.flatMap(open), ...inboxTasks];
+  return {
+    projects: inboxTasks.length
+      ? [...projects, inboxProject(inboxTasks[0].projectId)]
+      : projects,
+    tasks,
+  };
+}
+
+// The inbox has no entry in the project list; its tasks carry its real id.
+function inboxProject(id: string): TickTickProject {
+  return {
+    id,
+    name: "Inbox",
+    color: "",
+    sortOrder: 0,
+    closed: false,
+    groupId: null,
+    viewMode: null,
+    permission: "write",
+    kind: "TASK",
+  };
 }

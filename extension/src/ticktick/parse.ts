@@ -48,35 +48,32 @@ function extractHashProject(
   return { project, text: text.replace(/\s+/g, " ").trim() };
 }
 
+// TickTick names a list `💼Work`: the pictograph is not part of the typed name.
+const LEADING_EMOJI =
+  /^(?:\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0F]*\u200D?)+/u;
+
+// The guess takes only a whole list name. A similar word ("book", "fork" for
+// Work) belongs to the title; `#name` is the fuzzy way.
 function extractStartProject(
   input: string,
   projects: TickTickProject[],
 ): { project: TickTickProject | null; text: string } {
   const tokens = input.trim().split(/\s+/);
-  for (const n of [2, 1]) {
-    if (tokens.length < n) continue;
+  // The longest name first, so "Home Lab" wins over "Home"
+  for (let n = tokens.length; n > 0; n--) {
     const candidate = tokens.slice(0, n).join(" ").toLowerCase();
-    const best = projects.reduce(
-      (acc, p) => {
-        // Only try n-token match if the project name itself has at least n words,
-        // to prevent "homelab fix" greedily matching the 1-word project "Homelab".
-        if (p.name.trim().split(/\s+/).length < n) return acc;
-        const score = similarity(candidate, p.name.toLowerCase());
-        return score > acc.score ? { score, project: p } : acc;
-      },
-      { score: 0.4, project: null as TickTickProject | null },
+    const project = projects.find(
+      (p) =>
+        p.name.replace(LEADING_EMOJI, "").trim().toLowerCase() === candidate,
     );
-    if (best.project) {
-      return {
-        project: best.project,
-        text: tokens.slice(n).join(" "),
-      };
-    }
+    if (project) return { project, text: tokens.slice(n).join(" ") };
   }
   return { project: null, text: input };
 }
 
-const GERMAN_DATE_PATTERN = /\b(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\b/g;
+// Not part of a longer dotted number: "1.2.3" is a version, not 1 February.
+const GERMAN_DATE_PATTERN =
+  /(?<!\d\.)\b(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\b(?!\.\d)/g;
 
 // Bare weekday abbreviations that are everyday words in a title ("do the laundry",
 // "sun cream"): chrono reads them as days, which would cut the word from the title.

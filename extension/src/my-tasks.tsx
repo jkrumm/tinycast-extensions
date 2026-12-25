@@ -38,7 +38,7 @@ import {
 } from "./ticktick/format";
 import { parseSearch, applySearch } from "./ticktick/search";
 import QuickAdd from "./quick-add";
-import CreateTask from "./ticktick/create-task";
+import EditTask from "./ticktick/edit-task";
 import { Stamped, formatAge, stamped } from "./lib/freshness";
 
 // ─── Sort ─────────────────────────────────────────────────────────────────────
@@ -208,7 +208,10 @@ function TaskActions({
     });
     try {
       const dueDate = yyyymmdd ?? null;
-      await client.updateTask(task.id, { dueDate });
+      await client.updateTask(task.id, {
+        dueDate,
+        projectId: task.projectId,
+      });
       onPatch({ dueDate, isAllDay: !!dueDate });
       toast.style = Toast.Style.Success;
       toast.title = dueDate
@@ -227,7 +230,10 @@ function TaskActions({
       title: "Priorität setzen…",
     });
     try {
-      await client.updateTask(task.id, { priority });
+      await client.updateTask(task.id, {
+        priority,
+        projectId: task.projectId,
+      });
       onPatch({ priority });
       toast.style = Toast.Style.Success;
       toast.title = `Priorität: ${priorityLabel(priority)}`;
@@ -250,7 +256,7 @@ function TaskActions({
           title="Aufgabe Bearbeiten"
           icon={Icon.Pencil}
           shortcut={Keyboard.Shortcut.Common.Edit}
-          onAction={() => push(<CreateTask task={task} onDone={onRefresh} />)}
+          onAction={() => push(<EditTask task={task} onDone={onRefresh} />)}
         />
         <Action.OpenInBrowser
           // prefer-title-case splits words at umlauts ("ÖFfnen").
@@ -529,7 +535,6 @@ export default function MyTasks() {
           },
         };
       },
-      shouldRevalidateAfter: false,
     });
   }
 
@@ -543,7 +548,6 @@ export default function MyTasks() {
           data: { ...safe, tasks: safe.tasks.filter((t) => t.id !== taskId) },
         };
       },
-      shouldRevalidateAfter: false,
     });
   }
 
@@ -560,6 +564,9 @@ export default function MyTasks() {
       />
     );
   }
+
+  // A failed first load has nothing to show, which is not the same as no tasks
+  const unreachable = !!error && !data;
 
   const offlineSuffix =
     error && data ? ` · offline, from ${formatAge(data.fetchedAt)}` : "";
@@ -664,11 +671,19 @@ export default function MyTasks() {
 
       {!isLoading && displayTasks.length === 0 && (
         <List.EmptyView
-          icon={Icon.Checkmark}
-          title="Keine Aufgaben"
-          description="⌘N für neue Aufgabe."
+          icon={unreachable ? Icon.ExclamationMark : Icon.Checkmark}
+          title={unreachable ? "TickTick nicht erreichbar" : "Keine Aufgaben"}
+          description={unreachable ? String(error) : "⌘N für neue Aufgabe."}
           actions={
             <ActionPanel>
+              {unreachable && (
+                <Action
+                  title="Aktualisieren"
+                  icon={Icon.ArrowClockwise}
+                  shortcut={Keyboard.Shortcut.Common.Refresh}
+                  onAction={revalidate}
+                />
+              )}
               <Action
                 title="Neue Aufgabe"
                 icon={Icon.Plus}

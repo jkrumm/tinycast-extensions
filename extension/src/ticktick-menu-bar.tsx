@@ -64,6 +64,7 @@ export default function MenuBar() {
   );
   const allTasks = data?.data.tasks ?? [];
   const offline = !!error;
+  const unreachable = offline && !data;
 
   const overdue = useMemo(
     () => allTasks.filter((t) => isOverdue(t.dueDate)),
@@ -84,7 +85,7 @@ export default function MenuBar() {
 
   const urgentCount = overdue.length + dueToday.length;
   const menuIcon =
-    urgentCount > 0
+    urgentCount > 0 || unreachable
       ? { source: Icon.ExclamationMark, tintColor: Color.Red }
       : { source: Icon.CheckCircle, tintColor: Color.Green };
 
@@ -142,8 +143,16 @@ export default function MenuBar() {
         !isLoading && (
           <MenuBarExtra.Section>
             <MenuBarExtra.Item
-              icon={{ source: Icon.Checkmark, tintColor: Color.Green }}
-              title="All clear — nothing urgent"
+              icon={
+                unreachable
+                  ? { source: Icon.ExclamationMark, tintColor: Color.Red }
+                  : { source: Icon.Checkmark, tintColor: Color.Green }
+              }
+              title={
+                unreachable
+                  ? "TickTick not reachable"
+                  : "All clear — nothing urgent"
+              }
             />
           </MenuBarExtra.Section>
         )}
