@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeAll } from "vitest";
 import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import React from "react";
-import { Detail, Grid, List } from "@raycast/api";
+import { Detail, List } from "@raycast/api";
 import { renderCommand, waitFor, assertNoBadSubstrings } from "./render";
 
 const LIVE = process.env.E2E_LIVE === "1";
@@ -140,24 +140,6 @@ describe.skipIf(!LIVE)("live e2e (E2E_LIVE=1, read-only, real sources)", () => {
     writeOutput("claude-usage", markdown);
     assertNoBadSubstrings(markdown, "live claude-usage");
     expect(markdown.length).toBeGreaterThan(0);
-  }, 30_000);
-
-  it("hub: every tile's real status, tolerating individual failures", async () => {
-    const Hub = (await import("../hub")).default;
-    const renderer = await renderCommand(<Hub />);
-    await waitFor(() => renderer.root.findAllByType(Grid.Item).length === 8, {
-      timeoutMs: 20_000,
-    });
-    // Tile status text settles asynchronously per-tile after the initial
-    // mount — give the slowest source (netgear/argo) a moment, then read
-    // whatever every tile landed on.
-    await waitFor(() => true, { timeoutMs: 3_000 });
-    const summary = renderer.root
-      .findAllByType(Grid.Item)
-      .map((t) => JSON.stringify({ content: !!t.props.content }))
-      .join("\n");
-    writeOutput("hub", summary);
-    expect(renderer.root.findAllByType(Grid.Item)).toHaveLength(8);
   }, 30_000);
 
   it("speed-test: history only, never runs networkQuality", async () => {

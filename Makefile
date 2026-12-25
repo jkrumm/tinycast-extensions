@@ -10,7 +10,7 @@ VICTRON_KEY_REF := op://Private/Solar Camper Victron/Instant Readout Key
 OP_ACCOUNT := tkrumm
 
 help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 install: ## Install dependencies (frozen lockfile)
 	cd $(EXT_DIR) && bun install --frozen-lockfile
@@ -23,12 +23,24 @@ LLM_BIN := $(EXT_DIR)/assets/apple-llm
 # The Van Power BLE helper (Swift, CoreBluetooth + CommonCrypto, no deps) is
 # spawned by the extension from environment.assetsPath. Tinycast is the
 # TCC-responsible process, so this stays a bare binary — no .app, no agent.
-helper: ## Compile the van-ble BLE helper into extension/assets and run its --selftest
-	@mkdir -p $(EXT_DIR)/assets
-	swiftc -O -o $(HELPER_BIN) $(HELPER_SRC)
-	@printf 'van-ble selftest: ' && $(HELPER_BIN) --selftest
-	swiftc -O -o $(LLM_BIN) $(LLM_SRC)
-	@printf 'apple-llm selftest: ' && $(LLM_BIN) --selftest
+helper: $(HELPER_BIN) $(LLM_BIN) ## Compile and --selftest the Swift helpers whose main.swift is newer than the binary
+
+# Built aside, moved into place only after its selftest, which guards the Bluetooth write allowlist.
+# The temporary file keeps the binary's name (swiftc signs under it) and stays outside assets/.
+HELPER_TMP := $(EXT_DIR)/.helper-build
+
+define build-helper
+@mkdir -p $(@D) $(HELPER_TMP)
+swiftc -O -o $(HELPER_TMP)/$(@F) $<
+@printf '$(@F) selftest: ' && $(HELPER_TMP)/$(@F) --selftest
+@mv $(HELPER_TMP)/$(@F) $@
+endef
+
+$(HELPER_BIN): $(HELPER_SRC)
+	$(build-helper)
+
+$(LLM_BIN): $(LLM_SRC)
+	$(build-helper)
 
 build: helper ## Build the extension for Tinycast/Raycast "Add from folder"
 	cd $(EXT_DIR) && $(RAY) build -e dist -o build
@@ -63,12 +75,12 @@ version: ## Print the commit sha the installed extension was deployed from (read
 		echo "$$sha"
 
 typecheck: ## tsc --noEmit
-	cd $(EXT_DIR) && bunx tsc --noEmit
+	cd $(EXT_DIR) && bunx tsc --noEmit && bunx tsc --noEmit -p tsconfig.scripts.json
 
 # Not `ray lint`: its manifest check looks the author up on raycast.com and
 # fails for an account that doesn't exist — this extension is never published.
 lint: ## eslint + prettier (what ray lint runs, minus the Store owner lookup)
-	cd $(EXT_DIR) && bunx eslint src && bunx prettier --check src
+	cd $(EXT_DIR) && bunx eslint src scripts && bunx prettier --check src scripts
 
 test: ## Run the unit test suite
 	cd $(EXT_DIR) && bun run test
@@ -76,7 +88,7 @@ test: ## Run the unit test suite
 e2e: ## Run the e2e render harness — mounts every command's real React tree against fixtures, catches render crashes before Tinycast does
 	cd $(EXT_DIR) && bun run e2e
 
-e2e-live: ## E2E_LIVE=1 required — also renders netgear/battery/claude-usage/hub against real sources (read-only), writes markdown to /tmp/tinycast-e2e
+e2e-live: ## E2E_LIVE=1 required — also renders netgear/battery/claude-usage against real sources (read-only), writes markdown to /tmp/tinycast-e2e
 	cd $(EXT_DIR) && E2E_LIVE=1 bun run e2e
 
 fake-router: ## Run the fake Netgear M2 on 127.0.0.1:8188 (password "fake") — point the netgearHost preference at it to click-test without the real router; Ctrl-C stops it

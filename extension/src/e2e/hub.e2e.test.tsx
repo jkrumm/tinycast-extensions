@@ -22,6 +22,16 @@ vi.mock("../usage/quota", () => ({
       fetched_at: Date.now() / 1000,
     }),
 }));
+vi.mock("../usage/iu-budget", async () => {
+  const actual =
+    await vi.importActual<typeof import("../usage/iu-budget")>(
+      "../usage/iu-budget",
+    );
+  return {
+    ...actual,
+    loadIuBudget: () => Promise.resolve({ kind: "missing" }),
+  };
+});
 vi.mock("../netgear/session", () => ({
   getClient: (): Promise<{ getStatus: () => Promise<Partial<RouterStatus>> }> =>
     Promise.reject(new Error("no router in this environment")),
@@ -61,11 +71,30 @@ describe("hub command", () => {
     const renderer = await renderCommand(<Hub />);
     await waitFor(() => renderer.root.findAllByType(Grid.Item).length === 14);
 
+    const offline = () =>
+      renderer.root.findAllByType(Grid.Item).filter((tile) =>
+        Buffer.from((tile.props.content as string).split(/[,?]/)[1], "base64")
+          .toString("utf8")
+          .includes(">Offline<"),
+      );
+    await waitFor(() => offline().length === 3);
+    // The netgear and battery loaders reject; the printer's reports it itself.
+    expect(
+      offline().map(
+        (tile) =>
+          (
+            tile.props.actions as {
+              props: { children: { props: { title: string } } };
+            }
+          ).props.children.props.title,
+      ),
+    ).toEqual(["Open Netgear", "Open Battery", "Open Printer"]);
+
     const tiles = renderer.root.findAllByType(Grid.Item);
     expect(tiles).toHaveLength(14);
     // Every tile's content is a data: URI SVG — as long as it doesn't throw
-    // building that, the harness has already done its job; netgear/battery
-    // fail on purpose here and should still produce a valid tile.
+    // building that, the harness has already done its job; a failing loader
+    // should still produce a valid tile.
     for (const tile of tiles) {
       expect(tile.props.content as string).toMatch(/^data:image\/svg\+xml/);
     }

@@ -18,8 +18,9 @@ import { dailySpend, vanFixture } from "./fixtures";
 
 // Each hero is rendered 1000× and timed. The target is < ~2 ms per render
 // (a command draws a handful per open); the assertion is a loose 10 ms so a
-// loaded machine can't flake it. Run `bunx vitest run src/lib/chart/bench.test.ts`
-// to see the table.
+// loaded machine can't flake it. A wall-clock bound, so not part of the unit
+// gate: run `CHART_BENCH=1 bunx vitest run src/lib/chart/bench.test.ts` to see
+// the table.
 const RUNS = 1000;
 const NOW = Date.UTC(2026, 9, 5, 14, 30);
 const van = vanFixture({ end: NOW, hours: 72, count: 170 });
@@ -143,7 +144,7 @@ const cases: Array<[string, () => string]> = [
   ],
 ];
 
-describe("render cost", () => {
+describe.skipIf(process.env.CHART_BENCH !== "1")("render cost", () => {
   it("every primitive renders in well under 10 ms (target < 2 ms)", () => {
     const rows: string[] = [];
     for (const [name, render] of cases) {

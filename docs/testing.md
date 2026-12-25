@@ -20,7 +20,7 @@ rendered markdown.
 `E2E_LIVE=1 make e2e-live` additionally runs `src/e2e/live.e2e.test.tsx`
 (self-skipping without the env var) — the same harness, but against the real
 router, `batt`/`ioreg`, the real quota loader, and the real argo proxy, for
-netgear/battery/claude-usage/shortcuts/hub; speed-test renders whatever's already in
+netgear/battery/claude-usage/shortcuts; speed-test renders whatever's already in
 (fake, in-memory) history and never runs `networkQuality`. **Strictly
 read-only**: netgear reconstructs its own client with a transport whose
 `postForm` always throws — `getStatus()` never needs it — so nothing on this

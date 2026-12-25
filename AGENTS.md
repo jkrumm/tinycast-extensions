@@ -38,7 +38,8 @@ wrong Bluetooth write is irreversible.
 
 ```
 make install   # bun install --frozen-lockfile
-make check     # helper selftests, tsc, eslint, prettier, vitest, e2e render harness: green is the bar
+make check     # helpers, tsc, eslint, prettier, vitest, e2e render harness: green is the bar
+               # a helper is rebuilt and selftested only when its main.swift is newer than the binary
 make deploy    # MacBook: build, copy into the installed extension, restart Tinycast if the manifest changed
 make version   # the commit the installed extension came from (asks the MacBook when run elsewhere)
 make status    # deployed vs built, background state, watchdog and sampler logs

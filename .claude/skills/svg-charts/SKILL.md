@@ -160,7 +160,7 @@ cover it.
 `lib/svg.test.ts`: per-primitive behaviour, edge cases (empty / single / flat / null gaps / negative / NaN /
 1 h–30 d spans), soundness invariants (no NaN, only `raycast-*` colours, resolvable gradient refs), legibility of
 every production hero. `lib/chart/bench.test.ts` times 1000 renders per primitive (run it with
-`bunx vitest run src/lib/chart/bench.test.ts --silent=false`); measured on the dev Mac, ms/render:
+`CHART_BENCH=1 bunx vitest run src/lib/chart/bench.test.ts --silent=false`); measured on the dev Mac, ms/render:
 
 | Primitive | ms | Primitive | ms |
 |-|-|-|-|

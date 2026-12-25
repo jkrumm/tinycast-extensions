@@ -523,7 +523,7 @@ for (const [name, spanMs, count] of [
     "lib-cards",
     "cards-nosub",
     svg.statCards({
-      cards: base.slice(0, 4).map(({ sub: _sub, ...c }) => c),
+      cards: base.slice(0, 4).map((c) => ({ ...c, sub: undefined })),
     }),
   );
 }

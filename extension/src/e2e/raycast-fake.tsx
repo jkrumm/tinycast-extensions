@@ -253,12 +253,6 @@ export const LocalStorage = {
   },
 };
 
-// Test-only escape hatch — not part of the real @raycast/api surface, used by
-// unit/e2e tests to reset state between cases.
-export function __resetLocalStorage(): void {
-  localStorageStore.clear();
-}
-
 // ─── Cache ──────────────────────────────────────────────────────────────────
 
 export class Cache {
@@ -340,10 +334,6 @@ export async function showToast(
   };
   __toasts.push(toast);
   return toast;
-}
-
-export function __resetToasts(): void {
-  __toasts.length = 0;
 }
 
 export async function confirmAlert(): Promise<boolean> {

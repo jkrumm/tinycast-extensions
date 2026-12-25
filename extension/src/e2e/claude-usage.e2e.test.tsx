@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import React from "react";
 import { act } from "react";
 import { Action, Detail } from "@raycast/api";
@@ -9,6 +9,15 @@ import {
   imageSvg,
 } from "./render";
 import { UsageQuota, UsageQuotaOk, TimeseriesResponse } from "../usage/types";
+
+// Health ssh-es to the peer and the budget reads this host's file: a test
+// reaches neither, and the spy holds that.
+const execFileSpy = vi.hoisted(() => vi.fn());
+vi.mock("child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("child_process")>();
+  execFileSpy.mockImplementation(actual.execFile);
+  return { ...actual, execFile: execFileSpy };
+});
 
 const getQuotaMock = vi.fn<() => Promise<UsageQuota>>();
 const getTimeseriesMock = vi.fn<() => Promise<TimeseriesResponse>>();
@@ -22,6 +31,21 @@ vi.mock("../usage/spend", async () => {
   const actual =
     await vi.importActual<typeof import("../usage/spend")>("../usage/spend");
   return { ...actual, getTimeseries: () => getTimeseriesMock() };
+});
+
+vi.mock("../usage/health-local", () => ({
+  loadHealth: () => Promise.resolve(null),
+  launchRelogin: () => false,
+}));
+vi.mock("../usage/iu-budget", async () => {
+  const actual =
+    await vi.importActual<typeof import("../usage/iu-budget")>(
+      "../usage/iu-budget",
+    );
+  return {
+    ...actual,
+    loadIuBudget: () => Promise.resolve({ kind: "missing" }),
+  };
 });
 
 import ClaudeUsage from "../claude-usage";
@@ -42,6 +66,10 @@ const timeseries: TimeseriesResponse = {
 };
 
 describe("claude-usage command", () => {
+  afterAll(() => {
+    expect(execFileSpy).toHaveBeenCalledTimes(0);
+  });
+
   beforeEach(() => {
     isStaleHintMock.mockReturnValue(false);
     getQuotaMock.mockReset();
