@@ -44,9 +44,9 @@ make version   # the commit the installed extension came from (asks the MacBook 
 make status    # deployed vs built, background state, watchdog and sampler logs
 ```
 
-- **A change is live only after `make deploy` on the MacBook.** An agent working there runs it itself. A change
-  landed from the mini waits for the next deploy there: over ssh the MacBook has no GitHub key, so the pull
-  fails. `make version` shows what is installed.
+- **Every change ends with `make deploy` on the MacBook, run by the agent.** From the mini, after landing:
+  `ssh iumac 'zsh -lc "cd ~/SourceRoot/tinycast-extensions && git pull --ff-only https://github.com/jkrumm/tinycast-extensions.git master && make deploy"'`.
+  The pull names the HTTPS address because an ssh session there has no GitHub key.
 - "Add from folder" in Tinycast is only for the first install; re-adding the folder does not update the
   installed copy.
 - `make check` leaves out `ray lint`: its owner check asks raycast.com and always fails for an unpublished
