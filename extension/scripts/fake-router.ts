@@ -19,7 +19,9 @@ console.log("");
 console.log("Point Tinycast at it: Settings → Extensions → jkrumm →");
 console.log(`  Netgear Host = ${router.url}`);
 console.log(`  Netgear Password = ${PASSWORD}  (override preference)`);
-console.log("The Netgear Watchdog targets it too while the preference is set.");
+console.log(
+  "The watchdog job does not read the preference (docs/netgear-m2.md).",
+);
 console.log("Reset the host preference to http://192.168.1.1 when done.");
 console.log("Ctrl-C to stop.");
 

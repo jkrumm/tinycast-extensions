@@ -68,6 +68,19 @@ vi.mock("../netgear/session", async () => {
   };
 });
 
+// The real module reads this host's own state directory.
+vi.mock("../netgear/watchdog-storage", () => ({
+  loadWatchdogStorage: () => ({
+    enabled: true,
+    state: {},
+    events: [{ at: Date.now(), kind: "ok", message: "OK · 4G+" }],
+    counts: {},
+    since: null,
+  }),
+  recordReboot: () => {},
+  setWatchdogEnabled: () => {},
+}));
+
 import Netgear from "../netgear";
 
 describe("netgear command (fixture, read-only)", () => {
@@ -95,8 +108,7 @@ describe("netgear command (fixture, read-only)", () => {
     expect(markdown).toContain("2 unread");
     expect(imageSvg(markdown, "Metrics")).toContain(">Online<");
     expect(markdown).not.toContain("No internet");
-    expect(markdown).toContain("running here while this view is open");
-    expect(markdown).toContain("Press Esc to close");
+    expect(markdown).toContain("### Watchdog · On");
     assertNoBadSubstrings(markdown, "netgear fixture status");
   });
 

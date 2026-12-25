@@ -1,4 +1,5 @@
 import { Detail } from "@raycast/api";
+import { escapeCell } from "./markdown";
 import { WatchdogStorage } from "./watchdog-storage";
 
 function formatTime(at: number, timeOnly = false): string {
@@ -15,17 +16,10 @@ function formatTime(at: number, timeOnly = false): string {
       });
 }
 
-// Raw error text goes into a markdown table cell: no pipes, no newlines.
-function escapeCell(text: string): string {
-  return text.replace(/\|/g, "\\|").replace(/\r?\n/g, " ⏎ ");
-}
-
 function watchdogLogMarkdown(storage: WatchdogStorage): string {
   const lines = ["# Watchdog Log", ""];
   if (storage.events.length === 0) {
-    lines.push(
-      "_No runs yet — enable Background Refresh once in Tinycast Settings → Extensions → Netgear Watchdog, or wait for the 1-minute interval to fire._",
-    );
+    lines.push("_No runs yet — `make watchdog-setup` loads the watchdog job._");
     return lines.join("\n");
   }
   const counts = Object.entries(storage.counts)

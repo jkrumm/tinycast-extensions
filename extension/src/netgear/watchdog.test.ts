@@ -1093,12 +1093,6 @@ describe("formatSubtitle", () => {
     );
   });
 
-  it("shows the deferred message as-is", () => {
-    expect(
-      formatSubtitle(event("deferred", "Manual action in progress — skipped")),
-    ).toBe("Manual action in progress — skipped");
-  });
-
   it("summarises the reboot lifecycle events", () => {
     expect(
       formatSubtitle(event("rebooted", "Router stuck — restarted it")),
@@ -1160,18 +1154,6 @@ describe("appendWatchdogEvent", () => {
       "ok",
     ]);
     expect(log.counts).toEqual({ ok: 2, "probe-failed": 2 });
-  });
-
-  it("collapses consecutive deferred ticks like routine ones", () => {
-    const deferred = (at: number) => ({
-      at,
-      kind: "deferred" as const,
-      message: "Manual action in progress — skipped",
-    });
-    let log = appendWatchdogEvent(empty, deferred(1000));
-    log = appendWatchdogEvent(log, deferred(2000));
-    expect(log.events).toHaveLength(1);
-    expect(log.events[0].count).toBe(2);
   });
 
   it("does not merge ticks whose message changed", () => {

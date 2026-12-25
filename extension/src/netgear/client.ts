@@ -129,6 +129,14 @@ export function parseStatus(model: RouterModel): RouterStatus {
   };
 }
 
+// The router answered and did not accept the password.
+export class LoginRefusedError extends Error {
+  constructor() {
+    super("Router login failed — check the Netgear admin password preference.");
+    this.name = "LoginRefusedError";
+  }
+}
+
 export interface NetgearClientOptions {
   host: string; // e.g. "http://192.168.1.1", no trailing slash
   transport: NetgearHttp;
@@ -184,9 +192,7 @@ export class NetgearClient {
     );
     const status = await this.getStatus();
     if (status.userRole !== "Admin") {
-      throw new Error(
-        "Router login failed — check the Netgear admin password preference.",
-      );
+      throw new LoginRefusedError();
     }
     return status;
   }

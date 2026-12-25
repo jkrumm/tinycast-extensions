@@ -12,8 +12,15 @@ against the real device from a test or an unattended script.**
 
 - **The open view is live** (`netgear.tsx`): it re-reads the router every 10 s and probes real internet in
   parallel, because `Connected` only proves the radio link; a failing probe adds `· No internet` to the
-  headline. A `🔄 Watchdog:` line shows while a tick runs, and a Watchdog section lists its state, the
-  drops of the last hour and the newest events.
+  headline. A `🔄 Watchdog:` line shows while a tick runs, and a Watchdog section lists its state and the
+  newest events.
+- **The view claims a watchdog only after a run in the last 5 minutes.** Without one the heading says
+  `no run since <date time>` (or `no run yet`) and gives no drop count, the Restart texts, the no-internet
+  line and the Roaming row promise nothing, and an old `battery-empty` event is not repeated. A paused
+  watchdog promises nothing either.
+- **A refused login keeps the Guest status** and shows the refusal as a banner. The poll and the
+  auto-unlock post no password again while the view is open; an action you start yourself still logs in.
+  An Admin session clears the banner.
 - **The watchdog is a launchd job on the MacBook**, `com.jkrumm.netgear-watchdog`: every 60 s, wrapped in
   dotfiles' `jobrun` with a 90 s deadline, one tick of `extension/scripts/netgear-watchdog.ts`. Pure logic is
   in `netgear/watchdog.ts`. `make watchdog-setup` / `-status` / `-teardown` manage it.
@@ -24,7 +31,8 @@ against the real device from a test or an unattended script.**
 - **Its admin password comes from the Keychain only** (`make secrets`) and its router address from
   `NETGEAR_HOST` (default `192.168.1.1`): extension preferences do not reach launchd.
 - **`netgear.log`** in the extension's support dir holds the view's actions and the watchdog's non-routine
-  events: `make logs`, `make status`, or the Show Netgear Log action.
+  events: `make logs`, `make status`, or the Show Netgear Log action. A lasting state (`battery-empty`,
+  `no-service`, `needs-pin`, `sim-problem`, `no-password`) gets one line per change.
 
 ## Session and auth
 
@@ -365,7 +373,7 @@ interleaved with `probe-failed` and raw `reconnect-failed: curl exited
     continue as usual on the following ticks.
   - **View**: a fresh (not cached) status that is ≤20% and not charging adds
     `> 🔋 **Router battery 18%** — not charging.` under the headline. When the
-    router is unreachable and the watchdog's newest (non-`in-progress`) event is
+    router is unreachable and the watchdog ran in the last 5 minutes and its newest (non-`in-progress`) event is
     `battery-empty`, the offline banner shows that event's message instead of
     "Router not reachable". Battery kinds get a 🔋 glyph in the status
     section.

@@ -8,6 +8,7 @@ import {
   watchdogActivity,
   rebootBanner,
   offlineLabel,
+  restartTexts,
 } from "./status-view";
 import { BASE_STATUS } from "./test-helpers";
 import type { RebootMarker, WatchdogEvent } from "./watchdog";
@@ -157,23 +158,26 @@ describe("statusMarkdown — rows hidden when redundant", () => {
 describe("roamingRow", () => {
   it("describes allowed roaming on a roaming network, with the operator", () => {
     expect(
-      roamingRow({
-        ...BASE_STATUS,
-        roamingAllowed: true,
-        currentlyRoaming: true,
-        operator: "vodafone P",
-      }),
+      roamingRow(
+        {
+          ...BASE_STATUS,
+          roamingAllowed: true,
+          currentlyRoaming: true,
+          operator: "vodafone P",
+        },
+        true,
+      ),
     ).toBe("Allowed · roaming now (vodafone P)");
   });
 
   it("describes allowed roaming on the home network", () => {
-    expect(roamingRow({ ...BASE_STATUS, roamingAllowed: true })).toBe(
+    expect(roamingRow({ ...BASE_STATUS, roamingAllowed: true }, true)).toBe(
       "Allowed · home network",
     );
   });
 
   it("says the watchdog re-enables roaming when it is off", () => {
-    expect(roamingRow({ ...BASE_STATUS, roamingAllowed: false })).toBe(
+    expect(roamingRow({ ...BASE_STATUS, roamingAllowed: false }, true)).toBe(
       "Off — watchdog re-enables",
     );
   });
@@ -376,18 +380,55 @@ describe("watchdogSection", () => {
     expect(rows).toHaveLength(6);
   });
 
-  it("notes that ticks run in the open view, unless paused", () => {
-    const heading = (enabled: boolean) =>
-      watchdogSection({ ...storage([]), enabled }, NOW, true)[0];
-    expect(heading(true)).toContain("running here while this view is open");
-    expect(heading(false)).not.toContain("running here");
-    expect(watchdogSection(storage([]), NOW)[0]).not.toContain("running here");
+  it("points at make watchdog-setup when it never ran", () => {
+    const md = watchdogSection(storage([]), NOW).join("\n");
+    expect(md).toContain("### Watchdog · no run yet");
+    expect(md).toContain("make watchdog-setup");
+  });
+});
+
+describe("watchdog claims by the age of the last run", () => {
+  const TWO_MONTHS = 60 * 24 * 60 * 60_000;
+  const fresh = storage([ev("probe-failed", "Internet check failed (1/2)")]);
+  const paused = { ...fresh, enabled: false };
+  const stale = storage([
+    ev("probe-failed", "Internet check failed (1/2)", TWO_MONTHS),
+  ]);
+  const view = (watchdog: WatchdogStorage) =>
+    statusMarkdown({ ...BASE_STATUS, roamingAllowed: false }, false, watchdog, {
+      internet: false,
+      now: NOW,
+    });
+
+  it("says On and promises an act with a fresh run", () => {
+    const md = view(fresh);
+    expect(md).toContain("### Watchdog · On · 0 drops in the last hour");
+    expect(md).toContain("reconnects after the next failed check");
+    expect(md).toContain("Off — watchdog re-enables");
+    expect(restartTexts(fresh, NOW).successTitle).toContain(
+      "reconnects automatically",
+    );
   });
 
-  it("points at Background Refresh when it never ran", () => {
-    expect(watchdogSection(storage([]), NOW).join("\n")).toContain(
-      "Background Refresh",
+  it("says Paused and promises nothing", () => {
+    const md = view(paused);
+    expect(md).toContain("### Watchdog · Paused · 0 drops");
+    expect(md).toContain("The watchdog is paused.");
+    expect(md).toContain("| Roaming | Off |");
+    expect(restartTexts(paused, NOW).successTitle).toBe("Router restarting");
+    expect(restartTexts(paused, NOW).confirm).toContain("(paused)");
+  });
+
+  it("dates the last run of a two-month-old log and promises nothing", () => {
+    const md = view(stale);
+    expect(md).toMatch(
+      /### Watchdog · no run since 0\d\.11\.2025, \d\d:\d\d\n/,
     );
+    expect(md).toContain("Watchdog: no run since");
+    expect(md).not.toContain("reconnects after");
+    expect(md).toContain("| Roaming | Off |");
+    expect(restartTexts(stale, NOW).successTitle).toBe("Router restarting");
+    expect(restartTexts(stale, NOW).confirm).toContain("will not reconnect");
   });
 });
 
@@ -534,12 +575,17 @@ describe("offlineLabel", () => {
   );
 
   it("says the router ran out of battery when the watchdog's last event is battery-empty", () => {
-    expect(offlineLabel(storage([empty]))).toBe(empty.message);
+    expect(offlineLabel(storage([empty]), NOW)).toBe(empty.message);
+  });
+
+  it("does not repeat a two-month-old battery-empty event", () => {
+    const old = { ...empty, at: NOW - 60 * 24 * 60 * 60_000 };
+    expect(offlineLabel(storage([old]), NOW)).toBe("Router not reachable");
   });
 
   it("looks past in-progress breadcrumbs", () => {
     expect(
-      offlineLabel(storage([ev("in-progress", "In progress: x"), empty])),
+      offlineLabel(storage([ev("in-progress", "In progress: x"), empty]), NOW),
     ).toBe(empty.message);
   });
 
@@ -547,7 +593,7 @@ describe("offlineLabel", () => {
     expect(offlineLabel(undefined)).toBe("Router not reachable");
     expect(offlineLabel(storage([]))).toBe("Router not reachable");
     expect(
-      offlineLabel(storage([ev("idle", "Router not reachable"), empty])),
+      offlineLabel(storage([ev("idle", "Router not reachable"), empty]), NOW),
     ).toBe("Router not reachable");
   });
 });

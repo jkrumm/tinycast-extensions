@@ -13,12 +13,7 @@ import {
 } from "@raycast/api";
 import { usePromise, useCachedPromise } from "@raycast/utils";
 import { prefs } from "./lib/argo";
-import {
-  Stamped,
-  stamped,
-  freshnessBanner,
-  updatingLine,
-} from "./lib/freshness";
+import { stamped, freshnessBanner, updatingLine } from "./lib/freshness";
 import { RouterStatus } from "./netgear/types";
 import {
   DEFAULT_HOST,
@@ -30,6 +25,7 @@ import {
   wifiRejoiner,
   withAdmin,
 } from "./netgear/session";
+import { LoginRefusedError } from "./netgear/client";
 import { probeInternet } from "./netgear/internet-probe";
 import {
   reconnect as reconnectFlow,
@@ -49,6 +45,7 @@ import {
   noService,
   offlineLabel,
   rebootBanner,
+  restartTexts,
   statusMarkdown,
 } from "./netgear/status-view";
 import {
@@ -65,9 +62,8 @@ import { NetgearLog } from "./netgear/log-view";
 import { SignalMeter } from "./netgear/signal-meter";
 import { captureWifiCredentials } from "./netgear/wifi-creds-store";
 
-// How often the open view re-reads the router, the internet probe, the
-// watchdog's log and the action lock — the view is a live monitor, not a
-// snapshot taken at open.
+// How often the open view re-reads the router, the internet probe and the
+// watchdog's log — the view is a live monitor, not a snapshot taken at open.
 const POLL_INTERVAL_MS = 10_000;
 // A background poll over fresh data shouldn't flash "Updating…" every cycle.
 const UPDATING_LINE_AFTER_MS = 20_000;
@@ -76,19 +72,30 @@ interface LoadedStatus {
   status: RouterStatus;
   // null: the probe itself failed to run — unknown, not "down".
   internet: boolean | null;
+  loginRefused: string | null;
 }
 
-async function readStatus(): Promise<RouterStatus> {
+// The router's refusal of the password, held while the view is open so that
+// neither the poll nor the auto-unlock posts it again.
+type Refusal = { current: string | null };
+
+async function readStatus(refusal: Refusal): Promise<RouterStatus> {
   const client = await getClient();
   let status = await client.getStatus();
-  if (status.userRole !== "Admin") {
+  if (status.userRole === "Admin") refusal.current = null;
+  else if (!refusal.current) {
     const password = await getPassword({ toast: false });
     if (password) {
-      status = await client.login(password);
-      // Best-effort, every time this command elevates to Admin — so the Mac
-      // learns the router's own Wi-Fi well before it's ever needed to
-      // self-heal (see netgear/wifi-creds-store.ts).
-      await captureWifiCredentials({ client, store: wifiCredsStore });
+      try {
+        status = await client.login(password);
+        // Best-effort, every time this command elevates to Admin — so the Mac
+        // learns the router's own Wi-Fi well before it's ever needed to
+        // self-heal (see netgear/wifi-creds-store.ts).
+        await captureWifiCredentials({ client, store: wifiCredsStore });
+      } catch (e) {
+        if (!(e instanceof LoginRefusedError)) throw e;
+        refusal.current = e.message;
+      }
     }
   }
   // A Locked SIM hides its ICCID — remember the last one seen so a cold
@@ -99,14 +106,14 @@ async function readStatus(): Promise<RouterStatus> {
 
 // `connection === "Connected"` only proves the radio link, so the real
 // internet probe runs in parallel with the router read.
-async function loadStatus(): Promise<LoadedStatus> {
+async function loadStatus(refusal: Refusal): Promise<LoadedStatus> {
   const internet = probeInternet().catch(() => null);
-  const status = await readStatus();
-  return { status, internet: await internet };
-}
-
-function loadStatusStamped(): Promise<Stamped<LoadedStatus>> {
-  return stamped(loadStatus);
+  const status = await readStatus(refusal);
+  return {
+    status,
+    internet: await internet,
+    loginRefused: refusal.current,
+  };
 }
 
 async function handleToggleWatchdog(
@@ -122,12 +129,13 @@ async function handleToggleWatchdog(
 }
 
 export default function Netgear() {
+  const refusal = useRef<string | null>(null);
   const {
     data: statusStamped,
     isLoading,
     error,
     revalidate,
-  } = useCachedPromise(loadStatusStamped, [], {
+  } = useCachedPromise(() => stamped(() => loadStatus(refusal)), [], {
     keepPreviousData: true,
     // The freshness banner below already covers a failed refresh — a second,
     // generic failure toast on top of it would be redundant noise.
@@ -136,6 +144,7 @@ export default function Netgear() {
   const status = statusStamped?.data.status;
   const internet = statusStamped?.data.internet ?? null;
   const fetchedAt = statusStamped?.fetchedAt;
+  const loginRefused = statusStamped?.data.loginRefused;
   const unreachable = !!error;
   const { data: hasSavedPin, revalidate: revalidateSavedPin } = usePromise(
     async (iccid: string) =>
@@ -177,7 +186,7 @@ export default function Netgear() {
   useEffect(() => {
     if (!status || isLoading || error || autoUnlockRan.current) return;
     autoUnlockRan.current = true;
-    if (status.simStatus !== "Locked") return;
+    if (status.simStatus !== "Locked" || refusal.current) return;
 
     (async () => {
       if (!(await resolveAutoUnlockPin({ status, pinStore }))) return;
@@ -221,6 +230,7 @@ export default function Netgear() {
         logAuto("ok", "SIM unlocked");
         revalidate();
       } catch (e) {
+        if (e instanceof LoginRefusedError) refusal.current = e.message;
         toast.style = Toast.Style.Failure;
         toast.title = "Auto-unlock failed";
         toast.message = describeNetgearError(e);
@@ -241,19 +251,18 @@ export default function Netgear() {
   }
 
   async function handleRestartAndReconnect() {
+    const texts = restartTexts(loadWatchdogStorage());
     const confirmed = await confirmAlert({
       title: "Restart and reconnect the router?",
-      message:
-        "The mobile connection drops for a few minutes while it restarts.",
+      message: texts.confirm,
       primaryAction: { title: "Restart", style: Alert.ActionStyle.Destructive },
     });
     if (!confirmed) return;
     // Send-and-detach: Tinycast kills the view's JS when it closes, so a
     // multi-minute in-view flow would die with it. The reboot marker hands
-    // the recovery (rejoin Wi-Fi, unlock, connect) to the watchdog, and the
-    // live view shows a banner from it. withAdmin has already captured the
-    // router's Wi-Fi credentials on login, and the lock is released before
-    // the success toast.
+    // the recovery (rejoin Wi-Fi, unlock, connect) to the watchdog job, if it
+    // runs, and the live view shows a banner from it. withAdmin has already
+    // captured the router's Wi-Fi credentials on login.
     await withAdmin(
       "Restart & Reconnect",
       async (client, onProgress) => {
@@ -267,7 +276,7 @@ export default function Netgear() {
         revalidate();
       },
       {
-        successTitle: "Router restarting — reconnects automatically (~2 min)",
+        successTitle: texts.successTitle,
         selfHeal: true,
       },
     );
@@ -419,7 +428,6 @@ export default function Netgear() {
     const base = statusMarkdown(status, hasSavedPin ?? false, watchdog, {
       internet,
       stale: !!error,
-      watchdogInView: true,
     });
     const updating = updatingLine({
       fetchedAt,
@@ -428,10 +436,21 @@ export default function Netgear() {
         fetchedAt !== undefined &&
         Date.now() - fetchedAt > UPDATING_LINE_AFTER_MS,
     });
-    return [restart?.markdown, banner, base, updating]
+    // A router that does not answer keeps the banner above instead.
+    const refused = !error && loginRefused ? `> ⚠️ **${loginRefused}**` : null;
+    return [restart?.markdown, banner, refused, base, updating]
       .filter(Boolean)
       .join("\n\n");
-  }, [status, internet, hasSavedPin, watchdog, isLoading, error, fetchedAt]);
+  }, [
+    status,
+    internet,
+    loginRefused,
+    hasSavedPin,
+    watchdog,
+    isLoading,
+    error,
+    fetchedAt,
+  ]);
 
   return (
     <Detail

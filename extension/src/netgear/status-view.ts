@@ -127,6 +127,63 @@ function pairTable(pairs: [string, string][]): string[] {
 }
 
 const WATCHDOG_RECENT_EVENTS = 6;
+// The job ticks every 60 s and each tick that is not paused appends an event or
+// renews its time, so anything older than this means nothing is running.
+const RUN_FRESH_MS = 5 * 60_000;
+
+export function hasFreshRun(
+  watchdog: WatchdogStorage | undefined,
+  now: number = Date.now(),
+): boolean {
+  const last = watchdog?.events[0];
+  return !!last && now - last.at <= RUN_FRESH_MS;
+}
+
+// Whether the view may promise that the watchdog will act: the job runs and is
+// not paused.
+function watchdogActs(
+  watchdog: WatchdogStorage | undefined,
+  now: number,
+): boolean {
+  return !!watchdog?.enabled && hasFreshRun(watchdog, now);
+}
+
+function lastRunText(watchdog: WatchdogStorage): string {
+  const last = watchdog.events[0];
+  if (!last) return "no run yet";
+  const when = new Date(last.at).toLocaleString("de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `no run since ${when}`;
+}
+
+// The Restart confirm and success toast.
+export function restartTexts(
+  watchdog: WatchdogStorage | undefined,
+  now: number = Date.now(),
+): { confirm: string; successTitle: string } {
+  const drop =
+    "The mobile connection drops for a few minutes while it restarts.";
+  if (watchdogActs(watchdog, now)) {
+    return {
+      confirm: drop,
+      successTitle: "Router restarting — reconnects automatically (~2 min)",
+    };
+  }
+  const why = !watchdog
+    ? "state unknown"
+    : !watchdog.enabled
+      ? "paused"
+      : lastRunText(watchdog);
+  return {
+    confirm: `${drop} The watchdog will not reconnect it (${why}).`,
+    successTitle: "Router restarting",
+  };
+}
 
 function clock(at: number): string {
   return new Date(at).toLocaleTimeString("de-DE", {
@@ -189,24 +246,25 @@ function eventGlyph(kind: WatchdogEvent["kind"]): string {
 export function watchdogSection(
   watchdog: WatchdogStorage | undefined,
   now: number = Date.now(),
-  runningHere = false,
 ): string[] {
   if (!watchdog) return ["### Watchdog · —"];
-  const state = watchdog.enabled ? "On" : "Paused";
-  const drops = countDrops(watchdog.events, now);
-  const dropText = `${drops} ${drops === 1 ? "drop" : "drops"} in the last hour`;
-  const here =
-    runningHere && watchdog.enabled
-      ? " · running here while this view is open"
-      : "";
-  const lines = [`### Watchdog · ${state} · ${dropText}${here}`];
+  const heading = ["Watchdog"];
+  if (!watchdog.enabled) heading.push("Paused");
+  if (hasFreshRun(watchdog, now)) {
+    const drops = countDrops(watchdog.events, now);
+    if (watchdog.enabled) heading.push("On");
+    heading.push(`${drops} ${drops === 1 ? "drop" : "drops"} in the last hour`);
+  } else {
+    heading.push(lastRunText(watchdog));
+  }
+  const lines = [`### ${heading.join(" · ")}`];
   const recent = watchdog.events
     .filter((e) => e.kind !== "in-progress")
     .slice(0, WATCHDOG_RECENT_EVENTS);
   if (recent.length === 0) {
     lines.push(
       "",
-      "_Watchdog has never run — enable it once in Tinycast Settings → Extensions → Netgear Watchdog → Background Refresh._",
+      "_No watchdog events — `make watchdog-setup` loads its job._",
     );
     return lines;
   }
@@ -229,7 +287,7 @@ const IN_PROGRESS_FRESH_MS = 90_000;
 // Connection drops the watchdog had to repair in the last hour: it either
 // had to connect a Disconnected router ("connected") or reconnect one whose
 // internet was dead ("reconnected"). Collapsing in the log only ever merges
-// ok/idle/deferred ticks, so these are always one event each.
+// ok/idle ticks, so these are always one event each.
 export function countDrops(
   events: readonly WatchdogEvent[],
   now: number = Date.now(),
@@ -258,11 +316,16 @@ export function watchdogActivity(opts: {
 // The "what happens next" half of the no-internet warning, derived from the
 // watchdog's newest event — its own messages already carry the next-reconnect
 // time, so this reuses them instead of redoing the backoff math.
-function watchdogNextStep(watchdog: WatchdogStorage | undefined): string {
+function watchdogNextStep(
+  watchdog: WatchdogStorage | undefined,
+  now: number,
+): string {
   if (!watchdog) return "";
   if (!watchdog.enabled) return "The watchdog is paused.";
+  if (!hasFreshRun(watchdog, now)) {
+    return `Watchdog: ${lastRunText(watchdog)}.`;
+  }
   const last = watchdog.events[0];
-  if (!last) return "The watchdog has not run yet.";
   if (last.kind === "probe-failed") {
     return /next reconnect after/.test(last.message)
       ? `${last.message}.`
@@ -271,10 +334,11 @@ function watchdogNextStep(watchdog: WatchdogStorage | undefined): string {
   return `Last watchdog run: ${formatSubtitle(last)}.`;
 }
 
-// Roaming is meant to be always on — the watchdog re-enables it, so "off" is
-// a transient state, not a setting.
-export function roamingRow(status: RouterStatus): string {
-  if (!status.roamingAllowed) return "Off — watchdog re-enables";
+// Roaming is meant to be always on — a running watchdog re-enables it.
+export function roamingRow(status: RouterStatus, reenables: boolean): string {
+  if (!status.roamingAllowed) {
+    return reenables ? "Off — watchdog re-enables" : "Off";
+  }
   if (!status.currentlyRoaming) return "Allowed · home network";
   return status.operator
     ? `Allowed · roaming now (${status.operator})`
@@ -301,15 +365,8 @@ export interface LiveState {
   // The latest refresh failed, so `status` is a cached one — its battery
   // reading is old news and gets no warning line.
   stale?: boolean;
-  // The open view is running the watchdog's ticks itself (Tinycast runs no
-  // background command while a foreground one is open) — adds a heading note
-  // and the close-with-Esc tip.
-  watchdogInView?: boolean;
   now?: number;
 }
-
-export const CLOSE_TIP =
-  "_Press Esc to close — Tinycast pauses the background watchdog while a command window is open._";
 
 const BATTERY_WARNING_LEVEL = 20;
 
@@ -322,8 +379,13 @@ function batteryWarning(status: RouterStatus): string | null {
 
 // The offline banner's label: the router being off with an empty battery is a
 // different fix (plug it in) from it merely not being reachable.
-export function offlineLabel(watchdog: WatchdogStorage | undefined): string {
-  const last = watchdog?.events.find((e) => e.kind !== "in-progress");
+export function offlineLabel(
+  watchdog: WatchdogStorage | undefined,
+  now: number = Date.now(),
+): string {
+  const last = hasFreshRun(watchdog, now)
+    ? watchdog?.events.find((e) => e.kind !== "in-progress")
+    : undefined;
   return last?.kind === "battery-empty" ? last.message : "Router not reachable";
 }
 
@@ -395,12 +457,7 @@ export function statusMarkdown(
   watchdog: WatchdogStorage | undefined,
   live: LiveState = { internet: null },
 ): string {
-  const {
-    internet,
-    stale = false,
-    watchdogInView = false,
-    now = Date.now(),
-  } = live;
+  const { internet, stale = false, now = Date.now() } = live;
   const panel = panelImage(status);
   const lines = [`# ${headline(status, internet)}`];
   const lowBattery = stale ? null : batteryWarning(status);
@@ -409,7 +466,7 @@ export function statusMarkdown(
   const activity = watchdogActivity({ watchdog, now });
   if (activity) lines.push("", `> 🔄 Watchdog: ${activity}`);
   if (status.connection === "Connected" && internet === false) {
-    const next = watchdogNextStep(watchdog);
+    const next = watchdogNextStep(watchdog, now);
     lines.push(
       "",
       `> ⚠️ **No internet** — the router reports Connected, but the internet check fails.${next ? ` ${next}` : ""}`,
@@ -436,7 +493,7 @@ export function statusMarkdown(
   // AGENTS.md § Metadata). Two label/value pairs per row: the markdown
   // pane is the full ~730pt column, so a 2-column table wastes half of it.
   const pairs: [string, string][] = [
-    ["Roaming", roamingRow(status)],
+    ["Roaming", roamingRow(status, watchdogActs(watchdog, now))],
     [
       "APN",
       activeProfile ? `${activeProfile.name} · ${activeProfile.apn}` : "—",
@@ -451,8 +508,7 @@ export function statusMarkdown(
   }
   lines.push("", ...pairTable(pairs));
 
-  lines.push("", ...watchdogSection(watchdog, now, watchdogInView));
-  if (watchdogInView) lines.push("", CLOSE_TIP);
+  lines.push("", ...watchdogSection(watchdog, now));
 
   return lines.join("\n");
 }

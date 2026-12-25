@@ -98,7 +98,6 @@ export type WatchdogEventKind =
   | "battery-empty"
   | "power-restored"
   | "in-progress"
-  | "deferred"
   | "error";
 
 // A long action the tick is about to attempt — used only to build the
@@ -149,7 +148,6 @@ export const WATCHDOG_LOG_LIMIT = 60;
 const COLLAPSIBLE: ReadonlySet<WatchdogEventKind> = new Set([
   "ok",
   "idle",
-  "deferred",
   "battery-empty",
   "no-service",
 ]);
@@ -651,7 +649,7 @@ function cutShortResult(opts: {
 
 // The pass the hard deadline gave up on keeps running in the background; once
 // abandoned, every further router call fails at once, so it cannot mutate the
-// router after the runner has released the action lock. Methods run with the
+// router after the runner has reported the tick. Methods run with the
 // proxy as `this` and object members (the client's transport) are guarded
 // too, so a client method whose read was in flight cannot follow up with its
 // post; only a request already sent still finishes.
@@ -1503,7 +1501,6 @@ export function formatSubtitle(event: WatchdogEvent): string {
     case "error":
       return `Failed · ${timeOf(event.at)}`;
     case "in-progress":
-    case "deferred":
       return event.message;
     default:
       return event.message;

@@ -8,16 +8,17 @@ import type { WatchdogEvent } from "./watchdog";
 const UNLOGGED_KINDS: ReadonlySet<WatchdogEvent["kind"]> = new Set([
   "ok",
   "idle",
-  "deferred",
   "in-progress",
 ]);
 
-// `battery-empty` and `no-service` repeat every tick while the condition
-// lasts — only the first of a streak is logged (in-progress breadcrumbs don't
-// break a streak).
+// Lasting states repeat every tick — only a change (of kind or message) is
+// logged; in-progress breadcrumbs don't break a streak.
 const STREAK_KINDS: ReadonlySet<WatchdogEvent["kind"]> = new Set([
   "battery-empty",
   "no-service",
+  "needs-pin",
+  "sim-problem",
+  "no-password",
 ]);
 
 export function shouldLogWatchdogEvent(
@@ -26,5 +27,6 @@ export function shouldLogWatchdogEvent(
 ): boolean {
   if (UNLOGGED_KINDS.has(event.kind)) return false;
   if (!STREAK_KINDS.has(event.kind)) return true;
-  return previous.find((e) => e.kind !== "in-progress")?.kind !== event.kind;
+  const last = previous.find((e) => e.kind !== "in-progress");
+  return last?.kind !== event.kind || last.message !== event.message;
 }
