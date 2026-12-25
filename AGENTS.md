@@ -19,8 +19,8 @@ wrong Bluetooth write is irreversible.
   (`NETGEAR_LIVE_ACTIONS=1`, `reconnect` or `reboot`) is the one place a live action may run: by hand, with
   the owner's explicit go-ahead each time, never as part of a test or an agent run.
 - **SIM PIN.** One automatic attempt per saved PIN, ever, and never with the last try; an attempt that does
-  not end Ready deletes the saved PIN. A Blocked SIM (PUK) is never tried automatically. Do not loosen this
-  for the watchdog: a blocked SIM needs a person.
+  not end Ready deletes the saved PIN; one that sent nothing puts it back unless a newer entry exists. A
+  Blocked SIM (PUK) is never tried automatically. Do not loosen this for the watchdog: a blocked SIM needs a person.
 - **Watchdog reboot.** The reboot is its last resort: only with a Ready SIM, and never within 30 minutes of
   another restart.
 - **Victron charger over Bluetooth.** Reads only, enforced by `victronWriteAllowed` in

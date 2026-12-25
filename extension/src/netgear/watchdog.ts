@@ -779,8 +779,9 @@ async function runEscalatingTick(
       }
     : {};
   const sent: SentReboot = { iccid: status.iccid, noService: noServiceReboot };
-  seen.reboot = sent;
   await onAction?.("rebooting");
+  // Only now: a tick cut during the breadcrumb write sends nothing.
+  seen.reboot = sent;
   try {
     await client.reboot();
   } catch (e) {
