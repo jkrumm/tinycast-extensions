@@ -3184,3 +3184,63 @@ class HangAfterErrorHttp implements NetgearHttp {
     return Promise.resolve({ status: 200, body: SUCCESS_BODY });
   }
 }
+
+describe("a tick cut while the reboot is being sent", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function hangingReboot(model: RouterModel): NetgearClient {
+    return new NetgearClient({
+      host: "http://192.168.1.1",
+      transport: {
+        get: async () => ({ status: 200, body: JSON.stringify(model) }),
+        postForm: (_url, fields) =>
+          "general.shutdown" in fields
+            ? new Promise<NetgearHttpResponse>(() => {})
+            : Promise.resolve({ status: 200, body: SUCCESS_BODY }),
+      },
+    });
+  }
+
+  async function cutTick(model: RouterModel, state: Partial<WatchdogState>) {
+    const clock = fakeClock(1000);
+    const tick = runWatchdogTick({
+      client: hangingReboot(model),
+      password: "s3cr3t",
+      pinStore: new FakePinStore(),
+      state: { ...INITIAL_WATCHDOG_STATE, ...state },
+      probeInternet: async () => false,
+      sleep: clock.sleep,
+      now: () => 10_000_000 + clock.now(),
+    });
+    await vi.advanceTimersByTimeAsync(DEFAULT_WATCHDOG_HARD_DEADLINE_MS);
+    const result = await tick;
+    expect(result.event.detail).toBe(breadcrumbMessage("rebooting"));
+    return result.state;
+  }
+
+  it("records the reboot so the cooldown follows", async () => {
+    const state = await cutTick(buildModel({ connection: "Disconnected" }), {
+      stuckStreak: 1,
+    });
+    expect(state).toMatchObject({
+      stuckStreak: 0,
+      lastRebootAt: 10_000_000,
+      reboot: { at: 10_000_000, source: "watchdog", iccid: ICCID },
+      noServiceRebootCount: 0,
+    });
+  });
+
+  it("counts a no-service reboot only when that was the reason", async () => {
+    const model = buildModel({ connection: "Disconnected" });
+    model.wwan.currentNWserviceType = "LimitedService";
+    model.wwan.registerNetworkDisplay = "";
+    const state = await cutTick(model, { noServiceSince: 1 });
+    expect(state).toMatchObject({
+      noServiceSince: 1,
+      noServiceRebootCount: 1,
+      lastNoServiceRebootAt: 10_000_000,
+      lastRebootAt: 10_000_000,
+    });
+  });
+});

@@ -225,6 +225,8 @@ export interface UnlockSimOptions {
   // one automatic attempt ever. Manual entry forgets only on a proven
   // rejection (retry counter dropped).
   forgetOnAnyFailure?: boolean;
+  // Runs when no PIN went out: the status read failed or the SIM is Ready.
+  onNotSent?: () => Promise<void>;
   onProgress?: ProgressCallback;
   sleep?: Sleep;
   now?: Now;
@@ -248,7 +250,17 @@ export async function unlockSim(opts: UnlockSimOptions): Promise<RouterStatus> {
     timeouts,
   } = opts;
 
-  const before = await client.getStatus();
+  let before: RouterStatus;
+  try {
+    before = await client.getStatus();
+  } catch (e) {
+    await opts.onNotSent?.();
+    throw e;
+  }
+  if (before.simStatus === "Ready") {
+    await opts.onNotSent?.();
+    return before;
+  }
   const knownIccid = before.iccid || opts.iccid || "";
   onProgress(`Entering SIM PIN (${before.simPinRetry} retries left)…`);
   try {
@@ -267,7 +279,12 @@ export async function unlockSim(opts: UnlockSimOptions): Promise<RouterStatus> {
       sleep,
       now,
       timeoutMs: timeouts?.unlockMs ?? UNLOCK_TIMEOUT_MS,
-      isDone: (s) => s.simStatus === "Ready",
+      // A dropped retry counter is the router's "wrong PIN"; any other state
+      // is the SIM still starting.
+      isDone: (s) =>
+        s.simStatus === "Ready" ||
+        ((s.simStatus === "Locked" || s.simStatus === "Blocked") &&
+          s.simPinRetry < before.simPinRetry),
     });
   } catch (e) {
     // The PIN went out but the outcome is unknown — for an automatic
@@ -327,8 +344,9 @@ export async function autoUnlockIfPossible(
   } = opts;
   const resolved = await resolveAutoUnlockPin({ status, pinStore, knownIccid });
   if (!resolved) return null;
-  // Claim the PIN (read + delete) before entering it: only a Ready SIM
-  // writes it back, so a concurrent attempt finds nothing to enter.
+  // Claim the PIN (read + delete) before entering it: only a Ready SIM or an
+  // attempt that sent nothing writes it back, so a concurrent attempt finds
+  // nothing to enter.
   const pin = await pinStore.take(resolved.iccid);
   if (!pin) return null;
   return unlockSim({
@@ -338,11 +356,128 @@ export async function autoUnlockIfPossible(
     remember: true,
     iccid: resolved.iccid,
     forgetOnAnyFailure: true,
+    onNotSent: async () => {
+      // A newer entry (typed meanwhile) wins over the one taken here.
+      if (await pinStore.get(resolved.iccid)) return;
+      await pinStore.set(resolved.iccid, pin);
+    },
     onProgress,
     sleep,
     now,
     timeouts,
   });
+}
+
+export class ConnectAfterUnlockError extends Error {
+  constructor(public readonly reason: unknown) {
+    super(reason instanceof Error ? reason.message : String(reason));
+    this.name = "ConnectAfterUnlockError";
+  }
+}
+
+// Manual PIN entry: `onUnlocked` runs as soon as the SIM is unlocked, so a
+// failed connect afterwards never invites a second PIN submit.
+export async function unlockAndConnect(
+  opts: UnlockSimOptions & { onUnlocked: () => void },
+): Promise<void> {
+  await unlockSim(opts);
+  opts.onUnlocked();
+  try {
+    await ensureConnected(opts);
+  } catch (e) {
+    throw new ConnectAfterUnlockError(e);
+  }
+}
+
+export interface UnblockSimOptions {
+  client: NetgearClient;
+  puk: string;
+  newPin: string;
+  pinStore: SimPinStore;
+  remember: boolean;
+  onProgress?: ProgressCallback;
+  sleep?: Sleep;
+  now?: Now;
+}
+
+// Enters the PUK, waits for the SIM to be Ready (only then does it report its
+// ICCID reliably) and saves or forgets the new PIN for it.
+export async function unblockSim(
+  opts: UnblockSimOptions,
+): Promise<RouterStatus> {
+  const {
+    client,
+    puk,
+    newPin,
+    pinStore,
+    remember,
+    onProgress = () => {},
+    sleep = defaultSleep,
+    now = defaultNow,
+  } = opts;
+  await client.enterSimPuk(puk, newPin);
+  onProgress("Waiting for the SIM…");
+  const status = await pollUntil({
+    client,
+    sleep,
+    now,
+    timeoutMs: UNLOCK_TIMEOUT_MS,
+    isDone: (s) => s.simStatus === "Ready" && !!s.iccid,
+  });
+  if (status.simStatus !== "Ready") {
+    throw new Error(
+      `SIM is not Ready after the PUK (status: ${status.simStatus}, PUK retries left: ${status.simPukRetry}).`,
+    );
+  }
+  await storeNewPin({
+    pinStore,
+    iccid: status.iccid,
+    pin: newPin,
+    remember,
+  });
+  return status;
+}
+
+export async function changePin(opts: {
+  client: NetgearClient;
+  oldPin: string;
+  newPin: string;
+  iccid: string;
+  pinStore: SimPinStore;
+  remember: boolean;
+}): Promise<void> {
+  const { client, oldPin, newPin, iccid, pinStore, remember } = opts;
+  await client.changeSimPin(oldPin, newPin);
+  await storeNewPin({ pinStore, iccid, pin: newPin, remember });
+}
+
+// After a PIN change the old saved entry is stale: replace it or drop it.
+async function storeNewPin(opts: {
+  pinStore: SimPinStore;
+  iccid: string;
+  pin: string;
+  remember: boolean;
+}): Promise<void> {
+  const { pinStore, iccid, pin, remember } = opts;
+  if (!iccid) return;
+  if (remember) await pinStore.set(iccid, pin);
+  else await pinStore.delete(iccid);
+}
+
+// Returns a runner that drops a call made while an earlier one still runs.
+export function ignoreWhileRunning(): (
+  task: () => Promise<void>,
+) => Promise<void> {
+  let running = false;
+  return async (task) => {
+    if (running) return;
+    running = true;
+    try {
+      await task();
+    } finally {
+      running = false;
+    }
+  };
 }
 
 export interface ReconnectOptions {

@@ -534,6 +534,39 @@ interface TickSeen {
   // gave up on this tick (the abandoned pass must not act any further).
   action?: WatchdogActionKind;
   abandoned?: boolean;
+  // Set just before a reboot is sent, so a cut tick can still record it.
+  reboot?: SentReboot;
+}
+
+interface SentReboot {
+  iccid: string;
+  noService: boolean;
+}
+
+// The state a sent reboot leaves behind: cooldown anchor, recovery marker and
+// reset counters.
+function stateAfterReboot(
+  state: WatchdogState,
+  at: number,
+  { iccid, noService }: SentReboot,
+): WatchdogState {
+  return {
+    ...state,
+    stuckStreak: 0,
+    dataToggledAt: null,
+    internetFailures: 0,
+    reconnectStreak: 0,
+    lastReconnectAt: null,
+    lastRebootAt: at,
+    noServiceSince: noService ? state.noServiceSince : null,
+    ...(noService
+      ? {
+          lastNoServiceRebootAt: at,
+          noServiceRebootCount: state.noServiceRebootCount + 1,
+        }
+      : {}),
+    reboot: { at, source: "watchdog", iccid },
+  };
 }
 
 // A tick ending in one of these is "stuck" in the reboot-escalation sense.
@@ -607,6 +640,7 @@ export async function runWatchdogTick(
         deadlineMs: hardDeadlineMs,
         action: seen.action,
         routerSeen: seen.status !== undefined,
+        reboot: seen.reboot,
       });
     },
   );
@@ -629,13 +663,21 @@ function cutShortResult(opts: {
   deadlineMs: number;
   action: WatchdogActionKind | undefined;
   routerSeen: boolean;
+  reboot: SentReboot | undefined;
 }): WatchdogTickResult {
-  const { state, at, deadlineMs, action, routerSeen } = opts;
+  const { state, at, deadlineMs, action, routerSeen, reboot } = opts;
   const event = makeEvent(
     at,
     "error",
     `Tick cut short — the router did not answer within ${Math.round(deadlineMs / 1000)} s`,
   );
+  const detailed = action
+    ? { ...event, detail: breadcrumbMessage(action) }
+    : event;
+  // The POST may be out: without the record no cooldown would follow.
+  if (action === "rebooting" && reboot) {
+    return { state: stateAfterReboot(state, at, reboot), event: detailed };
+  }
   return {
     state: {
       ...state,
@@ -643,7 +685,7 @@ function cutShortResult(opts: {
       ...(action === "rejoining" ? { lastRejoinAttemptAt: at } : {}),
       ...(action === "toggling-data" ? { dataToggledAt: at } : {}),
     },
-    event: action ? { ...event, detail: breadcrumbMessage(action) } : event,
+    event: detailed,
   };
 }
 
@@ -736,6 +778,8 @@ async function runEscalatingTick(
         noServiceRebootCount: state.noServiceRebootCount + 1,
       }
     : {};
+  const sent: SentReboot = { iccid: status.iccid, noService: noServiceReboot };
+  seen.reboot = sent;
   await onAction?.("rebooting");
   try {
     await client.reboot();
@@ -746,18 +790,7 @@ async function runEscalatingTick(
     };
   }
   return {
-    state: {
-      ...state,
-      stuckStreak: 0,
-      dataToggledAt: null,
-      internetFailures: 0,
-      reconnectStreak: 0,
-      lastReconnectAt: null,
-      lastRebootAt: t,
-      noServiceSince: noServiceReboot ? state.noServiceSince : null,
-      ...noServiceRebootAt,
-      reboot: { at: t, source: "watchdog", iccid: status.iccid },
-    },
+    state: stateAfterReboot(state, t, sent),
     event: {
       ...makeEvent(t, "rebooted", `Router stuck — restarted it (${reason})`),
       detail: event.detail,

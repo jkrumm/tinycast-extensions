@@ -1,28 +1,50 @@
-import { Action, ActionPanel, Form, useNavigation } from "@raycast/api";
-import { ensureConnected, unlockSim } from "./flows";
+import { Action, ActionPanel, Form, Toast, useNavigation } from "@raycast/api";
+import {
+  changePin,
+  ConnectAfterUnlockError,
+  ignoreWhileRunning,
+  unblockSim,
+  unlockAndConnect,
+} from "./flows";
+import { describeNetgearError } from "./errors";
 import { pinStore, withAdmin } from "./session";
+
+// One SIM submit at a time: a second one could spend another PIN attempt.
+const submitOnce = ignoreWhileRunning();
 
 export function EnterPinForm({ onDone }: { onDone: () => void }) {
   const { pop } = useNavigation();
 
   async function handleSubmit(values: { pin: string; remember: boolean }) {
-    await withAdmin(
-      "Unlock SIM",
-      async (client, onProgress) => {
+    await submitOnce(() =>
+      withAdmin(
+        "Unlock SIM",
         // A Locked SIM hides its ICCID — the PIN is saved under the ICCID
         // the router reports once unlocked.
-        await unlockSim({
-          client,
-          pin: values.pin,
-          pinStore,
-          remember: values.remember,
-          onProgress,
-        });
-        await ensureConnected({ client, onProgress });
-        onDone();
-        pop();
-      },
-      { successTitle: "SIM unlocked", selfHeal: true },
+        (client, onProgress) =>
+          unlockAndConnect({
+            client,
+            pin: values.pin,
+            pinStore,
+            remember: values.remember,
+            onProgress,
+            onUnlocked: () => {
+              onDone();
+              pop();
+            },
+          }),
+        {
+          successTitle: "SIM unlocked",
+          selfHeal: true,
+          onError: (error, toast) => {
+            if (!(error instanceof ConnectAfterUnlockError)) return false;
+            toast.style = Toast.Style.Failure;
+            toast.title = "SIM unlocked, but connecting failed";
+            toast.message = describeNetgearError(error.reason);
+            return true;
+          },
+        },
+      ),
     );
   }
 
@@ -59,18 +81,16 @@ export function UnblockPukForm({ onDone }: { onDone: () => void }) {
     newPin: string;
     remember: boolean;
   }) {
-    await withAdmin(
-      "Unblock SIM",
-      async (client) => {
-        await client.enterSimPuk(values.puk, values.newPin);
-        const status = await client.getStatus();
-        if (values.remember && status.iccid) {
-          await pinStore.set(status.iccid, values.newPin);
-        }
-        onDone();
-        pop();
-      },
-      { successTitle: "SIM unblocked", selfHeal: true },
+    await submitOnce(() =>
+      withAdmin(
+        "Unblock SIM",
+        async (client, onProgress) => {
+          await unblockSim({ client, pinStore, onProgress, ...values });
+          onDone();
+          pop();
+        },
+        { successTitle: "SIM unblocked", selfHeal: true },
+      ),
     );
   }
 
@@ -117,17 +137,16 @@ export function ChangePinForm({
     newPin: string;
     remember: boolean;
   }) {
-    await withAdmin(
-      "Change SIM PIN",
-      async (client) => {
-        await client.changeSimPin(values.oldPin, values.newPin);
-        if (values.remember && iccid) {
-          await pinStore.set(iccid, values.newPin);
-        }
-        onDone();
-        pop();
-      },
-      { successTitle: "PIN changed" },
+    await submitOnce(() =>
+      withAdmin(
+        "Change SIM PIN",
+        async (client) => {
+          await changePin({ client, iccid, pinStore, ...values });
+          onDone();
+          pop();
+        },
+        { successTitle: "PIN changed" },
+      ),
     );
   }
 
@@ -161,14 +180,16 @@ export function SimPinLockForm({
   const { pop } = useNavigation();
 
   async function handleSubmit(values: { pin: string }) {
-    await withAdmin(
-      enable ? "Enable SIM PIN Lock" : "Disable SIM PIN Lock",
-      async (client) => {
-        await client.setSimPinLock({ enabled: enable, pin: values.pin });
-        onDone();
-        pop();
-      },
-      { successTitle: enable ? "PIN lock enabled" : "PIN lock disabled" },
+    await submitOnce(() =>
+      withAdmin(
+        enable ? "Enable SIM PIN Lock" : "Disable SIM PIN Lock",
+        async (client) => {
+          await client.setSimPinLock({ enabled: enable, pin: values.pin });
+          onDone();
+          pop();
+        },
+        { successTitle: enable ? "PIN lock enabled" : "PIN lock disabled" },
+      ),
     );
   }
 

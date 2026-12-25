@@ -12,6 +12,11 @@ import {
   rebootAndReconnect,
   ensureRouterReachable,
   toggleData,
+  unlockAndConnect,
+  unblockSim,
+  changePin,
+  ignoreWhileRunning,
+  ConnectAfterUnlockError,
   SimPinRequiredError,
   NO_SERVICE_ERROR_MESSAGE,
 } from "./flows";
@@ -920,5 +925,154 @@ describe("ensureRouterReachable", () => {
       }),
     ).rejects.toThrow(ROUTER_UNREACHABLE_MESSAGE);
     expect(wifi.rejoinCalls).toHaveLength(1);
+  });
+});
+
+describe("a SIM PIN is never lost, spent twice or reported wrongly", () => {
+  function sim(status: string, retry = 3, iccid = ICCID) {
+    return buildModel({
+      sim: {
+        status,
+        pin: { mode: "Enabled", retry },
+        puk: { retry: 10 },
+        iccid,
+      },
+    });
+  }
+
+  function setup(script: ConstructorParameters<typeof ScriptedNetgearHttp>[0]) {
+    const transport = new ScriptedNetgearHttp(script);
+    const client = new NetgearClient({ host: "http://192.168.1.1", transport });
+    const clock = fakeClock(2000);
+    return { transport, client, sleep: clock.sleep, now: clock.now };
+  }
+
+  async function autoUnlock(deps: ReturnType<typeof setup>) {
+    const pinStore = new FakePinStore({ [ICCID]: "1234" });
+    const result = autoUnlockIfPossible({
+      ...deps,
+      pinStore,
+      status: { ...BASE_STATUS, simStatus: "Locked" },
+    });
+    return { pinStore, result };
+  }
+
+  it("reports a wrong PIN as soon as the retry counter drops", async () => {
+    const deps = setup([
+      sim("Locked", 3),
+      sim("Locked", 3), // secToken read of the PIN post
+      sim("Initializing", 3),
+      sim("Locked", 2),
+      new Error("polled past the rejection"),
+    ]);
+    await expect(
+      unlockSim({
+        ...deps,
+        pin: "9999",
+        pinStore: new FakePinStore(),
+        remember: true,
+      }),
+    ).rejects.toThrow(/retries left: 2/);
+    // Start 0, then one clock read per unfinished poll: a single one.
+    expect(deps.now()).toBeLessThanOrEqual(4000);
+  });
+
+  it("puts the saved PIN back when the status read fails before sending", async () => {
+    const { pinStore, result } = await autoUnlock(
+      setup([new Error("curl exited 7")]),
+    );
+    await expect(result).rejects.toThrow("curl exited 7");
+    expect(await pinStore.get(ICCID)).toBe("1234");
+  });
+
+  it("keeps the saved PIN when the SIM turns Ready before the automatic send", async () => {
+    const deps = setup([sim("Ready")]);
+    const { pinStore, result } = await autoUnlock(deps);
+    expect((await result)?.simStatus).toBe("Ready");
+    expect(await pinStore.get(ICCID)).toBe("1234");
+  });
+
+  it("neither sends nor stores a typed PIN on a Ready SIM", async () => {
+    const deps = setup([sim("Ready")]);
+    const pinStore = new FakePinStore();
+    await unlockSim({ ...deps, pin: "9999", pinStore, remember: true });
+    expect(deps.transport.postCalls).toEqual([]);
+    expect(pinStore.setCalls).toEqual([]);
+  });
+
+  it("closes the form after the unlock and reports a failed connect as such", async () => {
+    const disconnected = { ...sim("Ready") };
+    disconnected.wwan = { ...disconnected.wwan, connection: "Disconnected" };
+    const deps = setup([sim("Locked"), sim("Locked"), disconnected]);
+    let closed = 0;
+    await expect(
+      unlockAndConnect({
+        ...deps,
+        pin: "1234",
+        pinStore: new FakePinStore(),
+        remember: true,
+        onUnlocked: () => closed++,
+      }),
+    ).rejects.toThrow(ConnectAfterUnlockError);
+    expect(closed).toBe(1);
+  });
+
+  it("ignores a submit while one runs", async () => {
+    const run = ignoreWhileRunning();
+    let calls = 0;
+    let release = () => {};
+    const first = run(async () => {
+      calls++;
+      await new Promise<void>((resolve) => (release = resolve));
+    });
+    await run(async () => void calls++);
+    release();
+    await first;
+    await run(async () => void calls++);
+    expect(calls).toBe(2);
+  });
+
+  it("forgets the old PIN after a PIN change with Remember off", async () => {
+    const pinStore = new FakePinStore({ [ICCID]: "1234" });
+    await changePin({
+      ...setup([sim("Ready")]),
+      oldPin: "1234",
+      newPin: "5678",
+      iccid: ICCID,
+      pinStore,
+      remember: false,
+    });
+    expect(await pinStore.get(ICCID)).toBeNull();
+  });
+
+  it("forgets the old PIN after a PUK with Remember off, once Ready", async () => {
+    const pinStore = new FakePinStore({ [ICCID]: "1234" });
+    await unblockSim({
+      ...setup([
+        sim("Blocked", 0, ""),
+        sim("Initializing", 3, ""),
+        sim("Ready", 3, ""),
+        sim("Ready"),
+      ]),
+      puk: "12345678",
+      newPin: "5678",
+      pinStore,
+      remember: false,
+    });
+    expect(pinStore.deleteCalls).toEqual([ICCID]);
+  });
+
+  it("fails a PUK that never gets the SIM Ready and keeps the store", async () => {
+    const pinStore = new FakePinStore({ [ICCID]: "1234" });
+    await expect(
+      unblockSim({
+        ...setup([sim("Blocked", 0)]),
+        puk: "12345678",
+        newPin: "5678",
+        pinStore,
+        remember: true,
+      }),
+    ).rejects.toThrow(/status: Blocked/);
+    expect(await pinStore.get(ICCID)).toBe("1234");
   });
 });

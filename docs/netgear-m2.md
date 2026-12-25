@@ -122,11 +122,14 @@ attempt:
   swapped SIM costs at most one.
 - **One automatic attempt per saved PIN, ever**: any automatic attempt that
   doesn't end Ready (rejected, timed out, unclear) deletes the saved PIN.
+  An attempt that sent nothing (the status read failed, or the SIM was
+  already Ready) puts it back, unless a newer entry exists.
   Only a human entering the PIN can spend a further try. Manual entry
   forgets a saved PIN only on a proven rejection (retry counter dropped).
 - Concurrency: an automatic attempt first **takes** the PIN
   (`SimPinStore.take()` = read + Keychain delete; only the caller whose
-  delete succeeds gets it) and only a Ready SIM writes it back — so the
+  delete succeeds gets it) and only a Ready SIM or an unsent attempt writes it
+  back — so the
   watchdog tick and the command's on-open auto-unlock can never both enter
   it.
 
@@ -134,6 +137,11 @@ The router may not answer the `sim.pin.entry` POST before curl's 8s timeout
 (the web UI's own request shows no status either), so the POST's result is
 ignored — the SIM state (Ready within 60s, or a dropped retry counter)
 decides.
+
+The SIM forms take one submit at a time and close once the SIM is unlocked; a
+failed connect afterwards is its own message. A PIN change or PUK with
+"Remember" off deletes the saved PIN. After a PUK the ICCID is read only once
+the SIM is Ready (60s at most), otherwise the form stays and names the status.
 
 On the `netgear` command's mount and after `Restart & Reconnect`, a
 successful unlock is followed by `ensureConnected()` (wait for the router's
@@ -272,7 +280,7 @@ interleaved with `probe-failed` and raw `reconnect-failed: curl exited
   (50s, real timers, `deadline.ts`). On expiry it resolves normally with an
   `error` event "Tick cut short" (detail = the action it was in), keeps the
   rejoin / data-toggle attempt marks so the next tick does not repeat the
-  action, and the abandoned pass can no longer reboot. A killed tick used to
+  action, records a reboot that was being sent (cooldown, recovery marker), and the abandoned pass can no longer reboot. A killed tick used to
   write nothing; this one is always recorded. The runner also caps the
   password lookup at 5s (a missing Keychain entry would otherwise block on a
   1Password biometric prompt nobody can answer).
