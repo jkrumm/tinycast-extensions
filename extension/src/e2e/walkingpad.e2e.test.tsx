@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import React from "react";
-import { Detail } from "@raycast/api";
+import React, { act } from "react";
+import { Action, Detail } from "@raycast/api";
 import { renderCommand, waitFor, assertNoBadSubstrings } from "./render";
 import { fixture } from "../walkingpad/fixtures";
 import { parseStatus } from "../walkingpad/parse";
@@ -101,4 +101,25 @@ describe("walkingpad command", () => {
     });
     renderer.unmount();
   }, 10_000);
+
+  it("still reads on Refresh while a command is in flight", async () => {
+    vi.mocked(client.setSpeed).mockImplementation(() => new Promise(() => {}));
+    const renderer = await renderCommand(<WalkingPad />);
+    await waitFor(() => markdownOf(renderer).includes("# Walking ·"));
+    const press = (title: string) =>
+      act(async () => {
+        renderer.root
+          .findAllByType(Action)
+          .find((a) => a.props.title === title)!
+          .props.onAction();
+      });
+    await press("Slower");
+    await waitFor(() => vi.mocked(client.setSpeed).mock.calls.length === 1);
+    const reads = statusMock.mock.calls.length;
+    await press("Refresh");
+    await waitFor(() => statusMock.mock.calls.length > reads, {
+      timeoutMs: 1_000,
+    });
+    renderer.unmount();
+  });
 });

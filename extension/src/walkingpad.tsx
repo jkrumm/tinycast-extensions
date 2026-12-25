@@ -35,7 +35,8 @@ export default function WalkingPad() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const connection = useRef<Promise<Connection> | null>(null);
-  // The newest answer wins; a command in flight pauses polling.
+  // The newest answer wins; a command in flight pauses the timer, never a
+  // Refresh or the read after the command.
   const latest = useRef(0);
   const busy = useRef(false);
   // Reads under way: the timer waits for them, or a host slower than the poll
@@ -53,7 +54,6 @@ export default function WalkingPad() {
   };
 
   const read = useCallback(async () => {
-    if (busy.current) return;
     const ticket = ++latest.current;
     pending.current++;
     try {
@@ -80,7 +80,7 @@ export default function WalkingPad() {
       })
       .then(read);
     const timer = setInterval(() => {
-      if (pending.current === 0) read();
+      if (!busy.current && pending.current === 0) read();
     }, POLL_MS);
     return () => {
       live = false;
