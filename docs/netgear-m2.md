@@ -191,7 +191,7 @@ manual "Reconnect" failed with a raw `curl exited 7`/`28` error instead of an
 explanation. Two fixes:
 
 - **Freshness**: `loadStatus()` is wrapped in `lib/freshness.ts`'s `stamped()`
-  → `Stamped<{ status, internet }>` (router status plus the real internet probe). `netgear.tsx` renders `freshnessBanner()` as the
+  → `Stamped<{ status, internet, loginRefused }>` (router status, the real internet probe and a refused login). `netgear.tsx` renders `freshnessBanner()` as the
   first markdown block whenever the latest refresh failed (cached data is
   shown with its age), and `updatingLine()` as the last line while a refresh
   is in flight — replacing the old unconditional `_Updating…_`. With no
