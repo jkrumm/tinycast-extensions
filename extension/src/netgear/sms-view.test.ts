@@ -33,6 +33,11 @@ describe("smsDetailMarkdown", () => {
     expect(md.split("\n")[0]).toBe("# \\[a\\](http://example.com)");
   });
 
+  it("escapes the time too, which is the router's raw string when unparseable", () => {
+    const md = smsDetailMarkdown({ ...VIEW, time: LINK, text: "hi" });
+    expect(md.split("\n")[2]).toBe("\\[a\\](http://example.com)");
+  });
+
   it("names an empty sender Unknown", () => {
     const md = smsDetailMarkdown({ ...VIEW, text: "hi" });
     expect(md.split("\n")[0]).toBe("# Unknown");

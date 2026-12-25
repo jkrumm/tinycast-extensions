@@ -16,7 +16,7 @@ export function smsDetailMarkdown(view: {
   return [
     `# ${escapeMarkdown(view.sender || "Unknown")}`,
     "",
-    view.time,
+    escapeMarkdown(view.time),
     "",
     escapeMarkdown(view.text),
     ...(view.translation
