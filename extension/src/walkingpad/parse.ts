@@ -140,11 +140,14 @@ export function phaseTitle(status: PadStatus | null): string {
   }
 }
 
+// A cached reading older than this is not shown as the present state.
+export const STALE_MS = 5 * 60_000;
+
 // Menu-less one-liner for the hub tile: "▶ 4.5 km/h", "Ready", "Pad off".
 export function tileStatus(
   status: PadStatus | null,
   ageMs = 0,
-  maxAgeMs = 5 * 60_000,
+  maxAgeMs = STALE_MS,
 ): string {
   if (!status || ageMs > maxAgeMs) return "—";
   switch (phaseOf(status)) {

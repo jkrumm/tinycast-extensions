@@ -31,9 +31,10 @@ export function climateMarkdown(opts: {
   status: StatusCache | null;
   points: ClimatePoint[]; // as fetched for the range, oldest first
   range: ClimateRange;
-  now: number;
+  now: number; // the fetch time: where the charts end
+  clock?: number; // what the age of the reading is told against
 }): string {
-  const { status, points, range, now } = opts;
+  const { status, points, range, now, clock = now } = opts;
   const input = { status, points, now };
   const lines = ["# Climate history", ""];
   lines.push(
@@ -41,7 +42,7 @@ export function climateMarkdown(opts: {
     "",
     `![Metrics](${metricsImage(input)})`,
   );
-  if (status) lines.push("", `_Updated ${formatAge(status.climateAt, now)}_`);
+  if (status) lines.push("", `_Updated ${formatAge(status.climateAt, clock)}_`);
 
   const shaped = shapeForRange(points, range, now);
   if (points.length === 0) {

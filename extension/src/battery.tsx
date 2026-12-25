@@ -104,7 +104,17 @@ function renderMarkdown(
   isLoading: boolean,
   sleep: SleepControl | undefined,
 ): string {
-  if (!data) return "Loading…";
+  if (!data) {
+    if (!error) return "Loading…";
+    const reason = error instanceof Error ? error.message : String(error);
+    return [
+      "# Battery",
+      "",
+      `> ⚠️ ${reason.replace(/\s*\n\s*/g, " ")}`,
+      "",
+      "If `batt` is not set up on this Mac, run `make batt-setup` in dotfiles.",
+    ].join("\n");
+  }
   const snapshot = data.data;
   const lines = ["# Battery"];
   const banner = freshnessBanner({

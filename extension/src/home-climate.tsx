@@ -15,6 +15,7 @@ import {
   DEFAULT_RANGE,
   rangeLabel,
 } from "./home/climate";
+import { formatAge, updatingLine } from "./lib/freshness";
 import { climateMarkdown } from "./home/climate-view";
 import { friendlyError } from "./home/format";
 import { loadClimate } from "./home/run";
@@ -42,15 +43,17 @@ export default function HomeClimate() {
         points: data.points,
         range: data.range,
         now: data.at,
+        clock: Date.now(),
       })
     : "# Climate history";
   const warning = error
-    ? `> ⚠️ ${friendlyError(error.message)}${data ? ` — showing the last ${rangeLabel(data.range)}` : ""}\n\n`
+    ? `> ⚠️ ${friendlyError(error.message)}${data ? ` — showing the last ${rangeLabel(data.range)}, fetched ${formatAge(data.at)}` : ""}\n\n`
     : "";
+  const updating = updatingLine({ fetchedAt: data?.at, isLoading });
   return (
     <Detail
       isLoading={isLoading}
-      markdown={`${warning}${body}`}
+      markdown={`${warning}${body}${updating ? `\n\n${updating}` : ""}`}
       actions={
         <ActionPanel>
           <ActionPanel.Section title="Range">

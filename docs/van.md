@@ -81,7 +81,8 @@ sampler (below); each appends one sample to the file store's `van-history.json`
 (72 h, samples closer than 2 min dedupe) through the one shared
 `readAndPersist(source)` in `van/load.ts`. Charts (SoC; solar W vs battery
 A) draw only with ≥6 samples in the window, otherwise they are omitted
-silently. The hub tile shows the last stored sample and never runs BLE.
+silently. The hub tile shows the last stored sample and never runs BLE; past an hour the sample's age
+replaces the amps.
 
 ## Background sampler
 
@@ -256,7 +257,7 @@ power and battery voltage at native 5/30-minute resolution (`compactTrends`,
 ~40 KB), trimmed to 72 h. A **partial result is used**, a part a read missed
 keeps its older value, and a failed read keeps the cache, leaves `updatedAt`
 alone and shows at most one muted `Victron history unavailable (…)` line
-(retried on the next open). The first-ever read can take ~2 min behind
+(retried on the next open). Ages in that section are told against the clock, not the last live read. The first-ever read can take ~2 min behind
 macOS' pairing dialog.
 
 ## The 3-day headline

@@ -123,4 +123,16 @@ describe("battery command", () => {
     expect(imageSvg(markdown, "Battery")).toContain("Charging");
     assertNoBadSubstrings(markdown, "battery offline banner");
   });
+
+  it("shows why the first read failed instead of loading for ever", async () => {
+    collectMock.mockRejectedValue(new Error("batt: command not found"));
+    const renderer = await renderCommand(<Battery />);
+    await waitFor(
+      () => renderer.root.findByType(Detail).props.isLoading === false,
+    );
+    const markdown = renderer.root.findByType(Detail).props.markdown as string;
+    expect(markdown).toContain("batt: command not found");
+    expect(markdown).toContain("make batt-setup");
+    expect(markdown).not.toContain("Loading");
+  });
 });

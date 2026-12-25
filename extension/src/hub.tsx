@@ -211,7 +211,7 @@ async function batteryStatus(): Promise<TileData> {
 async function vanStatus(): Promise<TileData> {
   const history = await loadVanHistory().catch(() => []);
   return {
-    status: tileStatus(history[history.length - 1]),
+    status: tileStatus(history[history.length - 1], Date.now()),
     trend: history.flatMap((s) => (s.soc === null ? [] : [s.soc])),
   };
 }

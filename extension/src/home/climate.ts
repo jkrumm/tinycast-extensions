@@ -111,6 +111,9 @@ export function shapeForRange(
   return bucket ? downsample(inside, bucket) : inside;
 }
 
+// The history has a point every 10 min: an older one is not "now".
+const NOW_MAX_AGE_MS = HOUR_MS;
+
 // ─── Stats ──────────────────────────────────────────────────────────────────
 
 export interface Extent {
@@ -132,7 +135,7 @@ const latest = (values: Array<number | null>): number | null =>
 export interface ClimateStats {
   inT: Extent | null; // last 24 h
   inH: Extent | null;
-  inTNow: number | null; // latest recorded
+  inTNow: number | null; // latest recorded, at most an hour old
   inHNow: number | null;
   outTNow: number | null;
   outHNow: number | null;
@@ -143,13 +146,14 @@ export function climateStats(
   now: number,
 ): ClimateStats {
   const recent = points.filter((p) => p.at >= now - 24 * HOUR_MS);
+  const current = points.filter((p) => p.at >= now - NOW_MAX_AGE_MS);
   return {
     inT: extent(recent.map((p) => p.inT)),
     inH: extent(recent.map((p) => p.inH)),
-    inTNow: latest(points.map((p) => p.inT)),
-    inHNow: latest(points.map((p) => p.inH)),
-    outTNow: latest(points.map((p) => p.outT)),
-    outHNow: latest(points.map((p) => p.outH)),
+    inTNow: latest(current.map((p) => p.inT)),
+    inHNow: latest(current.map((p) => p.inH)),
+    outTNow: latest(current.map((p) => p.outT)),
+    outHNow: latest(current.map((p) => p.outH)),
   };
 }
 

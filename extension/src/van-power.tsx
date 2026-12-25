@@ -112,12 +112,17 @@ function pushVictronSection(
   if (working && hasData && victron?.updatedAt) {
     lines.push(
       "",
-      `_Victron data updated ${formatAge(victron.updatedAt, now)} · reading Victron…_`,
+      // Against the clock: `now` is the last live read, which may be days old.
+      `_Victron data updated ${formatAge(victron.updatedAt)} · reading Victron…_`,
     );
   } else if (working && !hasData) {
     lines.push("", "_Reading the Victron… (about 25 s)_");
-  } else if (!hasData && victron?.error) {
-    lines.push("", `_${victron.error}_`);
+  } else if (!working && victron?.error) {
+    const age =
+      hasData && victron.updatedAt
+        ? ` · Victron data updated ${formatAge(victron.updatedAt)}`
+        : "";
+    lines.push("", `_${victron.error}${age}_`);
   }
 }
 

@@ -128,3 +128,20 @@ describe("absolute humidity", () => {
     expect(airing(22, null, 5, 60)).toBeNull();
   });
 });
+
+describe("climateStats against an old history", () => {
+  const point = (at: number) => ({ at, inT: 21, inH: 40, outT: 5, outH: 80 });
+
+  it("takes no now value from a point more than an hour older than the fetch", () => {
+    const fetched = 1_700_000_000_000;
+    const stats = climateStats([point(fetched - 2 * 3_600_000)], fetched);
+    expect(stats.inT).toEqual({ min: 21, max: 21 });
+    expect([stats.inTNow, stats.inHNow, stats.outTNow, stats.outHNow]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(climateStats([point(fetched - 3_600_000)], fetched).outTNow).toBe(5);
+  });
+});

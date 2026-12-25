@@ -36,6 +36,8 @@ Last 20 results persisted in `LocalStorage`.
   spawn timeout. Known limit: two writes from two runtimes inside one timeout window can cache the state from
   before the write until the next refresh (display only).
 - `mergeClimate` fills missing climate values from the last known ones; switches are never back-filled.
+- Climate History tells an age against the clock and takes no "now" value from a point over an hour older
+  than the fetch.
 - `scene-*` and `nami-*` commands are one-liners over `home/scene-command.ts`, so the launcher runs a scene
   by its name.
 
@@ -68,6 +70,9 @@ only when a *fresh* `/status` reads active, because the host starts a stopped be
 faster/slower step on the 0.5 grid and send nothing at 0.5/6.0. **Never send `POST /start`,
 `/stop`, `/speed` or `/pref/*` from a test or a proof** — a person stands on the belt;
 tests use a fake `PadClient`/`Transport`, a proof is `GET /status` only.
+
+The view's 3 s poll skips while a read is pending (a slow host would outdate every answer), and a cached
+reading older than 5 minutes is not painted.
 
 The extension's WalkingPad commands get **no global hotkeys**: the WalkingPad Mac app owns Hyper+W and the
 speed hotkeys, and a second binding would fire twice.

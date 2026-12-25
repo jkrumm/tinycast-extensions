@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import React from "react";
+import React, { act } from "react";
 import { Action, List } from "@raycast/api";
 import { renderCommand, waitFor } from "./render";
 import { HomeCache, StatusCache } from "../home/types";
@@ -176,5 +176,47 @@ describe("home command", () => {
     );
     const empty = renderer.root.findByType(List.EmptyView);
     expect(empty.props.description).toMatch(/mini online/);
+  });
+
+  const item = (
+    renderer: Awaited<ReturnType<typeof renderCommand>>,
+    title: string,
+  ) =>
+    renderer.root
+      .findAllByType(List.Item)
+      .find((i) => i.props.title === title)!;
+
+  it("puts the row back when a light write and the refresh both fail", async () => {
+    refreshMock.mockResolvedValueOnce(cache);
+    refreshMock.mockRejectedValue(new Error("home: HomeClaw unreachable"));
+    powerMock.mockRejectedValue(new Error("home: HomeClaw unreachable"));
+    const renderer = await renderCommand(<Home />);
+    await waitFor(
+      () => renderer.root.findByType(List).props.isLoading === false,
+    );
+    const before = item(renderer, "Christmas").props.accessories;
+    await act(async () => {
+      item(renderer, "Christmas")
+        .findAllByType(Action)
+        .find((a) => a.props.title === "Toggle Power")!
+        .props.onAction();
+    });
+    await waitFor(() => refreshMock.mock.calls.length === 2);
+    expect(item(renderer, "Christmas").props.accessories).toEqual(before);
+  });
+
+  it("refreshes the lamps after a scene", async () => {
+    refreshMock.mockResolvedValue(cache);
+    const renderer = await renderCommand(<Home />);
+    await waitFor(
+      () => renderer.root.findByType(List).props.isLoading === false,
+    );
+    await act(async () => {
+      await item(renderer, "Chill")
+        .findAllByType(Action)
+        .find((a) => a.props.title === "Trigger Scene")!
+        .props.onAction();
+    });
+    expect(refreshMock).toHaveBeenCalledTimes(2);
   });
 });

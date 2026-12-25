@@ -51,6 +51,37 @@ describe("tileStatus", () => {
   });
 });
 
+describe("tileStatus of an old sample", () => {
+  const sample = {
+    t: now,
+    soc: 82,
+    batA: 8.4,
+    batV: null,
+    cellMinV: null,
+    cellMaxV: null,
+    tempC: null,
+    pvW: null,
+    chgA: null,
+    loadA: null,
+    yieldWh: null,
+    state: null,
+  };
+
+  it("says its age instead of the amps once it is older than an hour", () => {
+    expect(tileStatus(sample, now + 3 * 3_600_000)).toBe("82% · 3 h ago");
+    expect(tileStatus({ ...sample, soc: null }, now + 2 * 86_400_000)).toBe(
+      "2 d ago",
+    );
+    expect(
+      tileStatus({ ...sample, soc: 100 }, now + 400 * 86_400_000).length,
+    ).toBeLessThanOrEqual(18);
+  });
+
+  it("shows a fresh sample as before", () => {
+    expect(tileStatus(sample, now + 3_600_000)).toBe("82% · +8.4A");
+  });
+});
+
 describe("batteryWarnings", () => {
   const reading = toReading({ helper: HELPER_FULL, keyMissing: false, now });
   const withBattery = (

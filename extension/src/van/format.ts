@@ -1,5 +1,6 @@
 // Pure display formatting for Van Power (view, hub tile).
 
+import { formatAge } from "../lib/freshness";
 import { Sample, VanReading } from "./types";
 
 const MINUS = "−";
@@ -21,12 +22,22 @@ export function formatYield(wh: number): string {
   return wh >= 1000 ? `${(wh / 1000).toFixed(2)} kWh` : `${wh} Wh`;
 }
 
-// ≤18 characters, e.g. `82% · +8.4A`.
-export function tileStatus(sample: Sample | undefined): string {
+const TILE_STALE_MS = 3_600_000;
+
+// ≤18 characters, e.g. `82% · +8.4A`; past an hour the age replaces the amps.
+export function tileStatus(
+  sample: Sample | undefined,
+  now: number = sample?.t ?? 0,
+): string {
   if (!sample) return "No reading yet";
+  const old = now - sample.t > TILE_STALE_MS;
   const parts = [
     sample.soc !== null ? `${sample.soc}%` : null,
-    sample.batA !== null ? formatAmps(sample.batA).replace(" ", "") : null,
+    old
+      ? formatAge(sample.t, now)
+      : sample.batA !== null
+        ? formatAmps(sample.batA).replace(" ", "")
+        : null,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : "No reading yet";
 }

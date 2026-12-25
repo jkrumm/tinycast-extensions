@@ -12,24 +12,35 @@ import { WalkingPadAction, perform } from "./walkingpad/actions";
 import { describeError } from "./walkingpad/client";
 import {
   SPEED_PRESETS,
+  STALE_MS,
   formatSpeed,
   phaseOf,
   statusMarkdown,
 } from "./walkingpad/parse";
-import { Connection, connect, readCached, writeCached } from "./walkingpad/run";
-import { PadStatus } from "./walkingpad/types";
+import { formatAge } from "./lib/freshness";
+import {
+  CachedStatus,
+  Connection,
+  connect,
+  readCached,
+  writeCached,
+} from "./walkingpad/run";
 
 // A walk in progress ticks; poll while the view is open. A read is ~100 ms.
 const POLL_MS = 3_000;
 
 export default function WalkingPad() {
-  const [status, setStatus] = useState<PadStatus | null>(null);
+  const [reading, setReading] = useState<CachedStatus | null>(null);
+  const status = reading?.status ?? null;
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const connection = useRef<Promise<Connection> | null>(null);
   // The newest answer wins; a command in flight pauses polling.
   const latest = useRef(0);
   const busy = useRef(false);
+  // Reads under way: the timer waits for them, or a host slower than the poll
+  // would have every answer outdated by the next tick.
+  const pending = useRef(0);
 
   // The config (URL, token) is read once per open and reused by the 3 s poll,
   // so a denied Keychain prompt or a down host does not respawn `security`
@@ -44,16 +55,18 @@ export default function WalkingPad() {
   const read = useCallback(async () => {
     if (busy.current) return;
     const ticket = ++latest.current;
+    pending.current++;
     try {
       const { client } = await getConnection();
       const next = await client.status();
       if (ticket !== latest.current) return;
-      setStatus(next);
+      setReading({ status: next, at: Date.now() });
       setError(null);
       await writeCached(next);
     } catch (e) {
       if (ticket === latest.current) setError(describeError(e));
     } finally {
+      pending.current--;
       if (ticket === latest.current) setIsLoading(false);
     }
   }, []);
@@ -62,10 +75,13 @@ export default function WalkingPad() {
     let live = true;
     readCached()
       .then((cached) => {
-        if (live && cached) setStatus((current) => current ?? cached.status);
+        if (live && cached && Date.now() - cached.at <= STALE_MS)
+          setReading((current) => current ?? cached);
       })
       .then(read);
-    const timer = setInterval(read, POLL_MS);
+    const timer = setInterval(() => {
+      if (pending.current === 0) read();
+    }, POLL_MS);
     return () => {
       live = false;
       clearInterval(timer);
@@ -101,9 +117,9 @@ export default function WalkingPad() {
       navigationTitle="WalkingPad"
       isLoading={isLoading}
       markdown={
-        error && !status
+        error && !reading
           ? `# WalkingPad\n\n${error}`
-          : `${statusMarkdown(status)}${error ? `\n\n_${error}_` : ""}`
+          : `${statusMarkdown(status)}${error && reading ? `\n\n_${error} · read ${formatAge(reading.at)}_` : ""}`
       }
       actions={
         <ActionPanel>

@@ -240,10 +240,12 @@ async function runLightChange(
     await change();
     toast.style = Toast.Style.Success;
     toast.title = copy.done;
+    return true;
   } catch (error) {
     toast.style = Toast.Style.Failure;
     toast.title = `Could not change ${device.name}`;
     toast.message = friendlyError(messageOf(error));
+    return false;
   }
 }
 
@@ -331,7 +333,15 @@ export default function Home() {
   };
   const changeLight: LightChange = (device, patch, copy, change) => {
     patchDevice(device.ids[0], patch);
-    runLightChange(device, copy, change).then(refresh);
+    runLightChange(device, copy, change).then((written) => {
+      // The row goes back now: the refresh may fail for the same reason.
+      if (!written)
+        patchDevice(device.ids[0], {
+          on: device.on,
+          brightness: device.brightness,
+        });
+      return refresh();
+    });
   };
 
   return (
@@ -442,7 +452,7 @@ export default function Home() {
                   <Action
                     title="Trigger Scene"
                     icon={Icon.Play}
-                    onAction={() => trigger(scene)}
+                    onAction={() => trigger(scene).then(refresh)}
                   />
                   <RefreshAction onRefresh={refresh} />
                 </ActionPanel>

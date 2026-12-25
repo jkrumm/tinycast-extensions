@@ -475,4 +475,26 @@ describe("van power command", () => {
     expect(imageSvg(markdown, "Status")).toContain("−12.8 A"); // cached reading
     assertClean(markdown, "van offline banner");
   });
+
+  it("keeps the old charts and says in one line why and how old they are", async () => {
+    readMock.mockResolvedValue({ helper: HELPER_FULL, keyMissing: false });
+    await open(); // fills the cache
+
+    const later = Date.now() + 3 * 86_400_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+    try {
+      historyMock.mockRejectedValue(new Error("van-ble exited 1"));
+      const renderer = await renderCommand(<VanPower />);
+      await waitFor(() => historyMock.mock.calls.length === 2);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 100));
+      });
+      expect(markdownOf(renderer)).toContain("![Yield");
+      expect(markdownOf(renderer)).toContain(
+        "_Victron history unavailable (van-ble exited 1) · Victron data updated 3 d ago_",
+      );
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });

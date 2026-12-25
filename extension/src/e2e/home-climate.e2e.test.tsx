@@ -77,4 +77,26 @@ describe("home-climate command", () => {
     expect(markdown(renderer)).toContain("showing the last 48 h");
     expect(markdown(renderer)).not.toContain("last 7 days");
   });
+
+  it("says how old a reading is, against the clock and not the fetch", async () => {
+    const at = Date.now() - 3 * 86_400_000;
+    loadMock.mockResolvedValueOnce({
+      ...data("48h", 48),
+      points: climateFixture({ end: at, hours: 48 }),
+      at,
+      status: {
+        status: { climate: null, namiHome: null, someoneHome: null },
+        fetchedAt: at,
+        climateAt: at,
+      },
+    });
+    const renderer = await renderCommand(<HomeClimate />);
+    await waitFor(() => markdown(renderer).includes("last 48 h"));
+    expect(markdown(renderer)).toContain("_Updated 3 d ago_");
+
+    loadMock.mockRejectedValueOnce(new Error("home: HomeClaw unreachable"));
+    await pick(renderer, "Refresh");
+    await waitFor(() => markdown(renderer).includes("⚠️"));
+    expect(markdown(renderer)).toContain("fetched 3 d ago");
+  });
 });
