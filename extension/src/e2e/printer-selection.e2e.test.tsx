@@ -3,7 +3,7 @@ import React, { isValidElement, ReactNode } from "react";
 import { act } from "react";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { List } from "@raycast/api";
-import { __resetToasts, __toasts } from "./raycast-fake";
+import { __toasts } from "./raycast-fake";
 import { renderCommand, waitFor } from "./render";
 
 // The Finder read and paper are faked; print/view-run stays real.
@@ -59,7 +59,7 @@ function printAction(node: ReactNode): (() => Promise<void>) | undefined {
 
 let renderer: ReactTestRenderer | null = null;
 beforeEach(() => {
-  __resetToasts();
+  __toasts.length = 0;
   state.read.mockReset();
   state.runPaper.mockReset();
   state.runPaper.mockImplementation((args) =>
