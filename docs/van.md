@@ -52,7 +52,7 @@ optional Victron key (32 hex chars) on **stdin** (never argv), scans ≤10 s,
 exits as soon as it has both, prints ONE JSON line
 (`{battery, victron, errors[]}`), exit 0 even when a device is missing
 (`bluetooth-off`/`bluetooth-unauthorized` return promptly), hard 15 s
-deadline. `--selftest` checks AES-CTR against a victron-ble test vector and
+deadline (a battery connected only at the end of the scan gets 15 s from there). `--selftest` checks AES-CTR against a victron-ble test vector and
 the Ective CRC/reassembly against a syssi frame.
 
 ## Ective battery
@@ -145,7 +145,7 @@ attempt per 3 h, a failure included), `lastTrends { at, outcome: ok | failed
 unattended). `make van-sampler-check` prints `lastTrends`. The first
 notification may need
 allowing under System Settings → Notifications → Script Editor. Constraints:
-`jobrun --timeout 420` bounds a run (the helper's own 15 s read deadline
+`jobrun --timeout 420` bounds a run (the helper's own read deadline, at most 25 s,
 fits; the top-up's guard is 200 s); a view open and the daemon may scan at
 the same time (two writers on the store, last rename wins; the connected
 Victron session is exclusive, so a clash costs one top-up). **Install** (the

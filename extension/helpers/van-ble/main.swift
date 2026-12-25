@@ -1276,6 +1276,7 @@ final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     private var scanning = false
     private var finished = false
+    private var lateConnect = false  // the fallback battery, connected when the scan ended
 
     private typealias Battery = (peripheral: CBPeripheral, name: String, rssi: Int)
 
@@ -1295,7 +1296,9 @@ final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         central = CBCentralManager(
             delegate: self, queue: .main,
             options: [CBCentralManagerOptionShowPowerAlertKey: false])
-        DispatchQueue.main.asyncAfter(deadline: .now() + hardDeadlineSeconds) { [self] in finish() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + hardDeadlineSeconds) { [self] in
+            if !lateConnect { finish() }
+        }
     }
 
     // MARK: central
@@ -1418,6 +1421,9 @@ final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         guard !finished else { return }
         central.stopScan()
         if let battery = batteryPick.scanEnded() {
+            // Its connect starts only now, so it gets the whole deadline again.
+            lateConnect = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + hardDeadlineSeconds) { [self] in finish() }
             connect(battery)
         } else if batteryPick.chosen == nil {
             batteryDone = true
