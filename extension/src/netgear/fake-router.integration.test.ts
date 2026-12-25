@@ -643,7 +643,11 @@ describe("watchdog last-resort reboot against the fake", () => {
     ]);
     expect(state.reboot).toMatchObject({ source: "watchdog", iccid: ICCID });
 
-    const kinds: string[] = [];
+    // Held down for the first tick: a loaded host can take longer to reach it
+    // than the fake takes to restart.
+    fake.state.rebootingUntil = Number.MAX_SAFE_INTEGER;
+    const kinds: string[] = [await tick()];
+    fake.state.rebootingUntil = 0;
     for (let i = 0; i < 100 && kinds.at(-1) !== "recovered"; i++) {
       kinds.push(await tick());
       await fastSleep(10);
