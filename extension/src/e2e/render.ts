@@ -30,9 +30,10 @@ export async function waitFor(
   // Generous on purpose: a loaded host takes many seconds to settle a render.
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const intervalMs = opts.intervalMs ?? 10;
-  const start = Date.now();
+  // Not `Date.now`: a test may freeze it, and this limit must still end.
+  const start = performance.now();
   while (!check()) {
-    if (Date.now() - start > timeoutMs) {
+    if (performance.now() - start > timeoutMs) {
       throw new Error(`waitFor: condition not met within ${timeoutMs}ms`);
     }
     await act(async () => {

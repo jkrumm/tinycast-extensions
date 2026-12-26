@@ -490,8 +490,6 @@ describe("van power command", () => {
       historyMock.mockRejectedValue(new Error("van-ble exited 1"));
       const renderer = await renderCommand(<VanPower />);
       await waitFor(() => historyMock.mock.calls.length === 2);
-      // `Date.now` stands still here, so `waitFor` cannot time out: the
-      // test timeout is what ends a line that never appears.
       await waitFor(() =>
         markdownOf(renderer).includes("Victron history unavailable"),
       );

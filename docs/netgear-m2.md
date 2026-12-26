@@ -706,7 +706,7 @@ actions are not faked.
 `make fake-router` serves it on `127.0.0.1:8188` (password `fake`) for
 click-testing.
 
-Tests steer it through `startFakeRouter({ port?, password, delays })`, which returns
+Tests steer it through `startFakeRouter({ port?, password, delays, clock? })`, which returns
 `{ url, state, setConnection(), failNext(path), close() }`. `state` is mutable:
 `state.ignoreConnect = true` makes connects accepted no-ops (a wedged router, cleared by a
 reboot), `state.acceptedShutdownValues` exercises the reboot fallback and refusal paths.

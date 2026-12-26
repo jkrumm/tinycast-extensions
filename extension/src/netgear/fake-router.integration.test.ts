@@ -51,6 +51,10 @@ const FLOW_TIMEOUTS = { connectMs: 5000, disconnectMs: 5000 };
 // Each request spawns a real curl, which a loaded host can stall for seconds.
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
 
+// The tick's own hard deadline runs on real time; a slow host must not cut a
+// tick short. A real hang ends at the test timeout.
+const HARD_DEADLINE_MS = 10 * 60_000;
+
 let clock: ReturnType<typeof manualClock>;
 let fake: FakeRouter;
 let jarDir: string;
@@ -568,6 +572,7 @@ describe("watchdog tick against the fake", () => {
       now: clock.now,
       sleep: clock.sleep,
       budgetMs: 1500,
+      hardDeadlineMs: HARD_DEADLINE_MS,
     });
 
   it("re-enables roaming once, then carries on with a normal tick", async () => {
@@ -619,6 +624,7 @@ describe("watchdog in-tick internet confirm against the fake", () => {
       now: clock.now,
       sleep: clock.sleep,
       budgetMs: 60_000, // leaves room for the confirm, unlike the 1500 ms used elsewhere here
+      hardDeadlineMs: HARD_DEADLINE_MS,
     });
 
     expect(result.event.kind).toBe("reconnected");
@@ -661,6 +667,7 @@ describe("watchdog last-resort reboot against the fake", () => {
         now: clock.now,
         sleep: clock.sleep,
         budgetMs: 1500,
+        hardDeadlineMs: HARD_DEADLINE_MS,
         wifi,
         credsStore,
       });
@@ -729,6 +736,7 @@ describe("watchdog data off/on soft reset against the fake", () => {
         now: clock.now,
         sleep: clock.sleep,
         budgetMs: 1500,
+        hardDeadlineMs: HARD_DEADLINE_MS,
       });
       state = result.state;
       return result.event.kind;
@@ -795,6 +803,7 @@ describe("watchdog battery awareness against the fake", () => {
         now: clock.now,
         sleep: clock.sleep,
         budgetMs: 1500,
+        hardDeadlineMs: HARD_DEADLINE_MS,
         wifi,
         credsStore,
       });
@@ -849,6 +858,7 @@ describe("watchdog limited service against the fake", () => {
         now: clock.now,
         sleep: clock.sleep,
         budgetMs: 1500,
+        hardDeadlineMs: HARD_DEADLINE_MS,
       });
       state = result.state;
       return result.event;
