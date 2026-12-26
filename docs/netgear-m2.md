@@ -122,8 +122,10 @@ attempt:
   swapped SIM costs at most one.
 - **One automatic attempt per saved PIN, ever**: any automatic attempt that
   doesn't end Ready (rejected, timed out, unclear) deletes the saved PIN.
-  An attempt that sent nothing (the status read failed, or the SIM was
-  already Ready) puts it back, unless a newer entry exists.
+  An attempt that sent nothing (the status read or the PIN request's token
+  read failed, or the SIM was already Ready) puts it back, unless a newer
+  entry exists. A token read that fails after a refused POST and a new login
+  counts as the attempt.
   Only a human entering the PIN can spend a further try. Manual entry
   forgets a saved PIN only on a proven rejection (retry counter dropped).
 - Concurrency: an automatic attempt first **takes** the PIN

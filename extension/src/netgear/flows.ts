@@ -6,7 +6,7 @@
 // `netgear/live-actions.ts` for the one place that's allowed, gated on
 // `NETGEAR_LIVE_ACTIONS=1`.
 
-import { NetgearClient } from "./client";
+import { NetgearClient, RequestNotSentError } from "./client";
 import { RouterStatus } from "./types";
 import { SimPinStore } from "./pin-store";
 import { WifiCredentials, WifiRejoiner } from "./wifi";
@@ -225,7 +225,8 @@ export interface UnlockSimOptions {
   // one automatic attempt ever. Manual entry forgets only on a proven
   // rejection (retry counter dropped).
   forgetOnAnyFailure?: boolean;
-  // Runs when no PIN went out: the status read failed or the SIM is Ready.
+  // Runs when no PIN went out: the status or token read failed, or the SIM is
+  // Ready.
   onNotSent?: () => Promise<void>;
   onProgress?: ProgressCallback;
   sleep?: Sleep;
@@ -265,7 +266,11 @@ export async function unlockSim(opts: UnlockSimOptions): Promise<RouterStatus> {
   onProgress(`Entering SIM PIN (${before.simPinRetry} retries left)…`);
   try {
     await client.enterSimPin(pin);
-  } catch {
+  } catch (e) {
+    if (e instanceof RequestNotSentError) {
+      await opts.onNotSent?.();
+      throw e;
+    }
     // The router often doesn't answer the PIN request before curl's timeout
     // (the web UI's own request shows no status either) — the SIM state
     // below is the real verdict.

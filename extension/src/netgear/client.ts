@@ -141,6 +141,15 @@ export class LoginRefusedError extends Error {
   }
 }
 
+// The token read before an action's first POST failed, so nothing was sent.
+// Carries the cause's message, which errors.ts matches on.
+export class RequestNotSentError extends Error {
+  constructor(public readonly reason: unknown) {
+    super(reason instanceof Error ? reason.message : String(reason));
+    this.name = "RequestNotSentError";
+  }
+}
+
 export interface NetgearClientOptions {
   host: string; // e.g. "http://192.168.1.1", no trailing slash
   transport: NetgearHttp;
@@ -217,8 +226,14 @@ export class NetgearClient {
     path: string = CONFIG_PATH,
     secretFields?: Record<string, string>,
   ): Promise<void> {
+    let token: string;
     try {
-      await this.postAction(label, fields, path, secretFields);
+      token = await this.readToken();
+    } catch (e) {
+      throw new RequestNotSentError(e);
+    }
+    try {
+      await this.postAction(token, label, fields, path, secretFields);
     } catch (e) {
       // A refusal on a session that is no longer Admin (expired, or toggled
       // to Guest by a second login sharing the cookie jar) is fixable: log in
@@ -229,22 +244,28 @@ export class NetgearClient {
       const model = await this.getModel();
       if (model.session.userRole === "Admin") throw e;
       await this.login(this.password);
-      await this.postAction(label, fields, path, secretFields);
+      // A POST already went out, so a failed read here is not "not sent".
+      const fresh = await this.readToken();
+      await this.postAction(fresh, label, fields, path, secretFields);
     }
   }
 
+  private async readToken(): Promise<string> {
+    return (await this.getModel()).session.secToken;
+  }
+
   private async postAction(
+    token: string,
     label: string,
     fields: Record<string, string>,
     path: string,
     secretFields?: Record<string, string>,
   ): Promise<void> {
-    const model = await this.getModel();
     const res = await this.transport.postForm(
       `${this.host}${path}`,
       {
         ...fields,
-        token: model.session.secToken,
+        token,
         ok_redirect: "/success.json",
         err_redirect: "/error.json",
       },

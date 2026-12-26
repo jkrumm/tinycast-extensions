@@ -985,6 +985,54 @@ describe("a SIM PIN is never lost, spent twice or reported wrongly", () => {
     expect(await pinStore.get(ICCID)).toBe("1234");
   });
 
+  it("keeps the saved PIN when the first token read fails", async () => {
+    const deps = setup([sim("Locked"), new Error("curl exited 7")]);
+    const { pinStore, result } = await autoUnlock(deps);
+    await expect(result).rejects.toThrow("curl exited 7");
+    expect(deps.transport.postCalls).toEqual([]);
+    expect(await pinStore.get(ICCID)).toBe("1234");
+  });
+
+  it("counts an unanswered PIN POST as the one attempt", async () => {
+    const deps = setup([sim("Locked")]);
+    deps.transport.postForm = async () => {
+      throw new Error("curl exited 28");
+    };
+    const { pinStore, result } = await autoUnlock(deps);
+    await expect(result).rejects.toThrow(/SIM PIN was not accepted/);
+    expect(await pinStore.get(ICCID)).toBeNull();
+  });
+
+  it("counts a token read that fails after a refused POST and a new login", async () => {
+    const guest = { ...sim("Locked") };
+    guest.session = { ...guest.session, userRole: "Guest" };
+    const transport = new ScriptedNetgearHttp(
+      [
+        sim("Locked"), // the login before the flow
+        sim("Locked"), // status before
+        sim("Locked"), // first token read
+        guest, // role check after the refusal
+        guest, // login: token read
+        sim("Locked"), // login: verify
+        new Error("curl exited 7"), // second token read
+        sim("Locked"),
+      ],
+      [REJECTED_BODY, SUCCESS_BODY],
+    );
+    const client = new NetgearClient({ host: "http://192.168.1.1", transport });
+    await client.login("pw");
+    const deps = { ...setup([]), client, transport };
+    const { pinStore, result } = await autoUnlock(deps);
+    await expect(result).rejects.toThrow(/SIM PIN was not accepted/);
+    // The refused PIN and the new login; the PIN is not posted twice.
+    expect(transport.postCalls.map((c) => c.url)).toEqual([
+      "http://192.168.1.1/Forms/config",
+      "http://192.168.1.1/Forms/config",
+    ]);
+    expect(transport.postCalls[1]?.fields).toEqual({ token: "fake-token" });
+    expect(await pinStore.get(ICCID)).toBeNull();
+  });
+
   it("keeps the saved PIN when the SIM turns Ready before the automatic send", async () => {
     const deps = setup([sim("Ready")]);
     const { pinStore, result } = await autoUnlock(deps);
