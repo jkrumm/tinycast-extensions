@@ -13,16 +13,9 @@ import {
   assertLegible,
   areaChart,
   lineChart,
-  sparkline,
   barChart,
-  thresholdBar,
-  ring,
-  ringGaugeRow,
-  batteryGlyph,
-  signalBars,
   menuBarRing,
   tile,
-  heroColumns,
   statCards,
   statusPanel,
 } from "./svg";
@@ -147,7 +140,7 @@ describe("areaChart / lineChart", () => {
     ).not.toContain("<linearGradient");
   });
 
-  it("two series: legend carries the last values, no chips, axes share gridlines", () => {
+  it("two series: legend carries the last values, no chips, one axis on the left", () => {
     const svg = areaChart({
       times,
       series: [
@@ -171,13 +164,12 @@ describe("areaChart / lineChart", () => {
     expect(svg).toContain(">10 W<");
     expect(svg).toContain(">-3.0 A<"); // the caller's format
     expect(svg).not.toContain("<rect"); // no chip
-    // Right-axis ticks sit on the left axis' gridlines: same tick count.
     const left = svg.match(/text-anchor="end"/g)?.length ?? 0;
     const right = [
       ...svg.matchAll(/<text x="([\d.]+)"[^>]*text-anchor="start"/g),
     ].filter(([, x]) => Number(x) > HERO_COL_WIDTH * 0.8).length;
     expect(left).toBeGreaterThan(1);
-    expect(right).toBe(left);
+    expect(right).toBe(0);
     expect(svg).toContain("stroke-opacity"); // zero line + gridlines
   });
 
@@ -301,30 +293,6 @@ describe("areaChart / lineChart", () => {
   });
 });
 
-describe("sparkline", () => {
-  it("draws gradient area, line and an end dot", () => {
-    const svg = sparkline({ values: [1, 5, 2, 8, 3] });
-    assertSound("sparkline", svg);
-    expect(svg).toContain("<linearGradient");
-    expect(svg.match(/<circle/g)).toHaveLength(2);
-  });
-
-  it("edge cases: single, empty, flat, null/NaN gaps, no fill", () => {
-    for (const values of [
-      [5],
-      [],
-      [2, 2, 2],
-      [40, null, NaN, 65],
-      [null, null],
-    ]) {
-      assertSound(`spark ${JSON.stringify(values)}`, sparkline({ values }));
-    }
-    expect(sparkline({ values: [1, 2, 3], fill: false })).not.toContain(
-      "<linearGradient",
-    );
-  });
-});
-
 describe("barChart", () => {
   const items = ["Mon", "Tue", "Wed", "Thu", "Fri"].map((label, i) => ({
     label,
@@ -374,24 +342,6 @@ describe("barChart", () => {
     expect(svg).toContain(">−2.5<");
   });
 
-  it("stacked segments are clipped to one rounded bar", () => {
-    const svg = barChart({
-      items: [
-        {
-          label: "a",
-          value: 0,
-          segments: [
-            { value: 3, color: C.blue },
-            { value: 2, color: C.purple },
-          ],
-        },
-      ],
-    });
-    assertSound("stacked", svg);
-    expect(svg).toContain("<clipPath");
-    expect(svg.match(/<rect[^>]*fill="raycast-/g)).toHaveLength(2);
-  });
-
   it("horizontal: label, value and a thin bar per row, longest for the max", () => {
     const svg = barChart({
       orientation: "horizontal",
@@ -429,78 +379,6 @@ describe("barChart", () => {
   });
 });
 
-describe("thresholdBar", () => {
-  it("fills proportionally, colours by threshold, labels both ends", () => {
-    const svg = thresholdBar({
-      label: "Today",
-      percent: 30,
-      valueText: "$4.20",
-    });
-    assertSound("thresholdBar", svg);
-    expect(svg).toContain("Today");
-    expect(svg).toContain("$4.20");
-    expect(svg).toContain(C.green);
-    expect(thresholdBar({ label: "x", percent: 95, valueText: "" })).toContain(
-      C.red,
-    );
-    expect(
-      thresholdBar({ label: "x", percent: 95, valueText: "", invert: true }),
-    ).toContain(C.green);
-  });
-
-  it("clamps and survives non-finite percent", () => {
-    for (const percent of [-10, 0, 100, 250, NaN]) {
-      assertSound(
-        `bar ${percent}`,
-        thresholdBar({ label: "x", percent, valueText: "v" }),
-      );
-    }
-  });
-});
-
-describe("rings", () => {
-  it("track + rounded value arc, label, sublabel, centre number", () => {
-    const svg = ringGaugeRow([
-      { percent: 60, label: "5h", sublabel: "resets in 2h" },
-      { percent: 91, label: "7d" },
-    ]);
-    assertSound("rings", svg);
-    expect(svg.match(/<circle/g)).toHaveLength(2); // tracks
-    expect(svg.match(/<path d="M/g)).toHaveLength(2); // value arcs
-    expect(svg).toContain(">60%<");
-    expect(svg).toContain("resets in 2h");
-    expect(svg).toContain(C.orange); // 60%
-    expect(svg).toContain(C.red); // 91%
-  });
-
-  it("explicit colour, valueText and the single-ring shortcut", () => {
-    const svg = ring({
-      percent: 10,
-      label: "x",
-      color: C.purple,
-      valueText: "138",
-    });
-    expect(svg).toContain(C.purple);
-    expect(svg).toContain(">138<");
-  });
-
-  it("0% draws only the track; 100% a full ring; NaN is 0", () => {
-    expect(ring({ percent: 0, label: "x" })).not.toContain("<path");
-    assertSound("full", ring({ percent: 100, label: "x" }));
-    const nan = ring({ percent: NaN, label: "x" });
-    assertSound("nan ring", nan);
-    expect(nan).toContain(">0%<");
-  });
-
-  it("a long headline shrinks to fit but never below the 20pt floor", () => {
-    const svg = ringGaugeRow(
-      [{ percent: 50, label: "x", valueText: "1234.5 Mbps" }],
-      { width: 226, height: 170 },
-    );
-    assertLegibleAtColumn("long value", svg);
-  });
-});
-
 describe("menuBarRing", () => {
   it("track + arc, no text (nothing reads at 18pt)", () => {
     const svg = menuBarRing({ percent: 42 });
@@ -512,37 +390,7 @@ describe("menuBarRing", () => {
   });
 });
 
-describe("glyphs", () => {
-  it("batteryGlyph: percent, limit marker, charging bolt, watts", () => {
-    const svg = batteryGlyph({
-      percent: 76,
-      limitPercent: 80,
-      charging: true,
-      wattsLabel: "12 W",
-    });
-    assertSound("battery", svg);
-    expect(svg).toContain(">76%<");
-    expect(svg).toContain("80% limit");
-    expect(svg).toContain("12 W");
-    expect(svg).toContain("<path"); // bolt
-    expect(batteryGlyph({ percent: 50 })).not.toContain("<path");
-    for (const percent of [-5, 0, 100, 140, NaN]) {
-      assertSound(`battery ${percent}`, batteryGlyph({ percent }));
-    }
-  });
-
-  it("signalBars fills a proportional number of bars, at least one", () => {
-    const full = signalBars({ percent: 100, bars: 5, label: "4G+" });
-    assertSound("signal", full);
-    expect(full.match(/<rect/g)).toHaveLength(5);
-    expect(full).toContain("4G+");
-    expect(full.match(/fill-opacity="1"/g)).toHaveLength(5);
-    expect(signalBars({ percent: 0 }).match(/fill-opacity="1"/g)).toHaveLength(
-      1,
-    );
-    assertSound("signal nan", signalBars({ percent: NaN }));
-  });
-
+describe("tile", () => {
   it("tile: glyph, name, status, colour, optional trend", () => {
     const svg = tile({ glyph: "T", name: "Tasks", status: "3 overdue" });
     assertSound("tile", svg);
@@ -563,19 +411,16 @@ describe("glyphs", () => {
       "tile one",
       tile({ glyph: "S", name: "x", status: "y", trend: [1] }),
     );
-  });
-
-  it("heroColumns places N pre-rendered heroes side by side", () => {
-    const a = svgDocument(100, 50, "<rect id='a'/>");
-    const b = svgDocument(100, 80, "<rect id='b'/>");
-    const svg = heroColumns([a, b], { width: 300 });
-    expect(svg).toContain('width="300"');
-    expect(svg).toContain('height="80"');
-    expect(svg).toContain("id='a'");
-    expect(svg.match(/<g transform="translate/g)).toHaveLength(2);
-    expect(heroColumns([svgDocument(50, 50, "<rect/>")])).toContain(
-      `width="${HERO_COL_WIDTH}"`,
-    );
+    for (const values of [
+      [2, 2, 2],
+      [40, null, NaN, 65],
+      [null, null],
+    ]) {
+      assertSound(
+        `tile trend ${JSON.stringify(values)}`,
+        tile({ glyph: "S", name: "x", status: "y", trend: values }),
+      );
+    }
   });
 });
 
@@ -586,17 +431,15 @@ describe("statCards", () => {
     label: `Card ${i}`,
     value: i * 10,
     unit: "W",
-    sub: `sub ${i}`,
   });
   const cards = (count: number) =>
     Array.from({ length: count }, (_, i) => card(i + 1));
-  const ROW = 82; // a strip with sub lines
-  const COMPACT_ROW = 56;
+  const ROW = 56;
 
   it("lays 1–8 cards out on a hairline grid at the column width, sound and legible", () => {
     const rowsFor = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 2, 8: 2 } as const;
     for (const count of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
-      const svg = statCards({ cards: cards(count) });
+      const svg = statCards({ size: "compact", cards: cards(count) });
       assertSound(`cards ${count}`, svg);
       assertLegibleAtColumn(`cards ${count}`, svg);
       expect(svg).toContain(`width="${HERO_COL_WIDTH}"`);
@@ -606,37 +449,30 @@ describe("statCards", () => {
   });
 
   it("is drawn with hairlines only: no filled or rounded boxes", () => {
-    const svg = statCards({ cards: cards(4), columns: 2 });
+    const svg = statCards({ size: "compact", cards: cards(4), columns: 2 });
     expect(svg).not.toContain("<rect");
     // top + bottom of each of 2 rows, plus a divider per row
     expect(svg.match(/<line /g)).toHaveLength(3 + 2);
   });
 
   it("columns are overridable and clamped; width is overridable", () => {
-    expect(heightOf(statCards({ cards: cards(4), columns: 2 }))).toBe(2 * ROW);
-    expect(heightOf(statCards({ cards: cards(4), columns: 99 }))).toBe(ROW);
-    expect(heightOf(statCards({ cards: cards(2), columns: 0 }))).toBe(2 * ROW);
-    expect(statCards({ cards: cards(2), width: 300 })).toContain('width="300"');
-  });
-
-  it("compact: one short row, no sub line or sparkline, up to six columns", () => {
-    const svg = statCards({
-      size: "compact",
-      columns: 5,
-      cards: [...cards(5)].map((c) => ({ ...c, trend: [1, 2, 3] })),
-    });
-    assertSound("cards compact", svg);
-    assertLegibleAtColumn("cards compact", svg);
-    expect(heightOf(svg)).toBe(COMPACT_ROW);
-    expect(svg).not.toContain("sub 1");
-    expect(svg).not.toContain('stroke-width="1.75"');
+    expect(
+      heightOf(statCards({ size: "compact", cards: cards(4), columns: 2 })),
+    ).toBe(2 * ROW);
     expect(
       heightOf(statCards({ size: "compact", cards: cards(12), columns: 9 })),
-    ).toBe(2 * COMPACT_ROW);
+    ).toBe(2 * ROW);
+    expect(
+      heightOf(statCards({ size: "compact", cards: cards(2), columns: 0 })),
+    ).toBe(2 * ROW);
+    expect(
+      statCards({ size: "compact", cards: cards(2), width: 300 }),
+    ).toContain('width="300"');
   });
 
   it("missing / NaN values show an em dash and drop the unit", () => {
     const svg = statCards({
+      size: "compact",
       cards: [
         { label: "A", value: undefined, unit: "kWh" },
         { label: "B", value: NaN, unit: "kWh" },
@@ -650,6 +486,7 @@ describe("statCards", () => {
 
   it("formats numbers compactly and keeps string values verbatim", () => {
     const svg = statCards({
+      size: "compact",
       cards: [
         { label: "n", value: 12.345 },
         { label: "s", value: "−4.1" },
@@ -661,15 +498,15 @@ describe("statCards", () => {
     expect(svg).toContain(">0<");
   });
 
-  it("truncates a long label, value and sub with an ellipsis; a long value shrinks first", () => {
+  it("truncates a long label and value with an ellipsis", () => {
     const svg = statCards({
+      size: "compact",
       columns: 4,
       cards: [
         {
           label: "An extremely long label that cannot fit",
           value: "1234567890123456",
           unit: "kWh",
-          sub: "a sub line far too long for a quarter-width card",
           delta: { value: "12.5 kWh", direction: "up", good: true },
         },
         { label: "Word", value: "Discharging" },
@@ -681,16 +518,13 @@ describe("statCards", () => {
     assertLegibleAtColumn("cards long", svg);
     expect(svg).not.toContain("An extremely long label that cannot fit");
     expect(svg).not.toContain("1234567890123456<");
-    expect(svg).not.toContain(
-      "a sub line far too long for a quarter-width card",
-    );
-    expect(svg.match(/…/g)!.length).toBeGreaterThanOrEqual(3);
-    expect(svg).toContain(">Discharging<"); // shrunk, not cut
+    expect(svg.match(/…/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(svg).toContain(">Discharging<"); // fits a quarter-width cell
   });
 
   it("tone is a dot in the semantic colour after the label; neutral has none", () => {
     const dot = (tone: StatCard["tone"]) =>
-      statCards({ cards: [{ label: "x", value: 1, tone }] });
+      statCards({ size: "compact", cards: [{ label: "x", value: 1, tone }] });
     expect(dot("good")).toContain(`<circle`);
     expect(dot("good")).toContain(`fill="${C.green}"`);
     expect(dot("warn")).toContain(`fill="${C.orange}"`);
@@ -700,9 +534,10 @@ describe("statCards", () => {
     expect(dot(undefined)).not.toContain("<circle");
   });
 
-  it("delta is coloured by `good`, muted when omitted; trend needs 2+ points", () => {
+  it("delta is coloured by `good`, muted when omitted", () => {
     const delta = (good?: boolean) =>
       statCards({
+        size: "compact",
         cards: [
           {
             label: "x",
@@ -715,30 +550,19 @@ describe("statCards", () => {
     expect(delta(false)).toContain(`fill="${C.red}"`);
     expect(delta()).toContain("▼ 2");
     expect(delta()).not.toContain(`fill="${C.green}"`);
-    const spark = (trend: number[]) =>
-      statCards({
-        cards: [{ label: "x", value: 1, trend, trendColor: C.yellow }],
-      });
-    assertSound("cards trend", spark([1, 3, 2, 5]));
-    expect(spark([1, 3, 2, 5])).toContain('stroke-width="1.75"');
-    expect(spark([1, 3, 2, 5])).toContain(C.yellow);
-    expect(spark([1])).not.toContain('stroke-width="1.75"');
   });
 
   it("no cards: a placeholder, not a broken image", () => {
-    const svg = statCards({ cards: [] });
+    const svg = statCards({ size: "compact", cards: [] });
     assertSound("cards empty", svg);
     expect(svg).toContain("No data yet");
   });
 
-  it("without any sub line the strip is shorter", () => {
-    expect(
-      heightOf(statCards({ cards: [{ label: "x", value: 1 }] })),
-    ).toBeLessThan(ROW);
-  });
-
   it("escapes markup in labels", () => {
-    const svg = statCards({ cards: [{ label: "<b>&", value: "1" }] });
+    const svg = statCards({
+      size: "compact",
+      cards: [{ label: "<b>&", value: "1" }],
+    });
     expect(svg).toContain("&lt;B&gt;&amp;");
   });
 });

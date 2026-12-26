@@ -62,8 +62,6 @@ export const writeCached = (state: SpotifyState): Promise<void> =>
       cover: state.cover,
       position_ms: state.positionMs,
       duration_ms: state.durationMs,
-      shuffle: state.shuffle,
-      repeat: state.repeat,
     }),
   ).catch(() => undefined);
 

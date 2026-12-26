@@ -19,13 +19,7 @@ import {
 import { parseHelperOutput } from "./parse";
 import { vanRuntime } from "./runtime";
 import { HelperResult } from "./types";
-import { VictronHistory, parseHistoryOutput } from "./victron-history";
-import {
-  VictronAllResult,
-  VictronTrendsResult,
-  parseAllOutput,
-  parseTrendsOutput,
-} from "./victron-trends";
+import { VictronAllResult, parseAllOutput } from "./victron-trends";
 
 // VAN_BLE_BIN (absolute path) wins over the copy bundled in the extension.
 // Never a bare `van-ble` resolved on PATH: with no override and no assets dir
@@ -143,41 +137,6 @@ async function spawnSession<T>({
 }): Promise<T> {
   const key = await resolveVictronKey(unattended);
   return spawnHelper({ ...run, input: key ?? undefined });
-}
-
-// Longest legitimate helper run: scan 10 s + connect 15 s + pairing 60 s +
-// 45 s of reads; 150 s is only the hang guard.
-const VICTRON_HISTORY_KILL_MS = 150_000;
-
-// The Victron's own 30-day daily history over a connected GATT session
-// (`van-ble --victron-history`, read-only by the helper's write allowlist).
-// The key only picks the charger (without it: the first heard). Slow (10–45 s, up to ~2 min on the first run while macOS shows
-// its pairing dialog) and exclusive — the phone app must not be connected — so
-// callers run it on demand, never on every open.
-export function runVictronHistory(
-  opts: SessionOptions = {},
-): Promise<VictronHistory> {
-  return spawnSession({
-    ...opts,
-    args: ["--victron-history"],
-    parse: (stdout) => parseHistoryOutput(stdout),
-    killAfterMs: VICTRON_HISTORY_KILL_MS,
-  });
-}
-
-// The Victron's stored trends (72 h of battery V/A, PV V/W at 30 min) over a
-// connected GATT session (`van-ble --victron-trends`, ~10 s). The helper sends
-// the one extra write VictronConnect itself uses for trends (see AGENTS.md
-// Safety); like the history it is exclusive, so callers run it on demand.
-export function runVictronTrends(
-  opts: SessionOptions = {},
-): Promise<VictronTrendsResult> {
-  return spawnSession({
-    ...opts,
-    args: ["--victron-trends"],
-    parse: (stdout) => parseTrendsOutput(stdout),
-    killAfterMs: VICTRON_HISTORY_KILL_MS,
-  });
 }
 
 // The daily history and the 72 h trends in ONE connected session

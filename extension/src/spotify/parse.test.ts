@@ -6,7 +6,6 @@ import {
   stateMarkdown,
   statusTitle,
   tileStatus,
-  volumeAbsolute,
   volumeDelta,
 } from "./parse";
 
@@ -22,8 +21,6 @@ const full = JSON.stringify({
   cover: "https://i.scdn.co/image/abc",
   position_ms: 87121,
   duration_ms: 158359,
-  shuffle: true,
-  repeat: "off",
 });
 
 describe("parseState", () => {
@@ -37,7 +34,6 @@ describe("parseState", () => {
       artists: ["Σtella", "Redinho"],
       positionMs: 87121,
       durationMs: 158359,
-      shuffle: true,
     });
   });
 
@@ -62,12 +58,9 @@ describe("parseState", () => {
 });
 
 describe("volume arguments", () => {
-  it("formats relative and clamps absolute", () => {
+  it("formats relative steps", () => {
     expect(volumeDelta(10)).toBe("+10");
     expect(volumeDelta(-30)).toBe("-30");
-    expect(volumeAbsolute(140)).toBe("100");
-    expect(volumeAbsolute(-5)).toBe("0");
-    expect(volumeAbsolute(33.6)).toBe("34");
   });
 });
 

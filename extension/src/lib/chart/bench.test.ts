@@ -3,14 +3,9 @@ import {
   RAYCAST_COLOR as C,
   areaChart,
   barChart,
-  batteryGlyph,
   lineChart,
   menuBarRing,
-  ringGaugeRow,
-  signalBars,
-  sparkline,
   statCards,
-  thresholdBar,
   tile,
   toDataUri,
 } from "../svg";
@@ -46,22 +41,6 @@ const cases: Array<[string, () => string]> = [
       }),
   ],
   [
-    "areaChart dual axis",
-    () =>
-      areaChart({
-        times: van.times,
-        series: [
-          { label: "Solar", color: C.yellow, values: van.solarW },
-          {
-            label: "Battery",
-            color: C.blue,
-            values: van.batteryA,
-            fill: false,
-          },
-        ],
-      }),
-  ],
-  [
     "lineChart 72h",
     () =>
       lineChart({
@@ -82,53 +61,21 @@ const cases: Array<[string, () => string]> = [
     "barChart horizontal × 6",
     () => barChart({ orientation: "horizontal", items: days.slice(0, 6) }),
   ],
-  ["sparkline × 170", () => sparkline({ values: van.soc })],
-  [
-    "ringGaugeRow × 3",
-    () =>
-      ringGaugeRow([
-        { percent: 62, label: "5h" },
-        { percent: 88, label: "7d" },
-        { percent: 34, label: "7d S" },
-      ]),
-  ],
-  [
-    "thresholdBar",
-    () =>
-      thresholdBar({
-        label: "Health",
-        percent: 86,
-        valueText: "86%",
-        invert: true,
-      }),
-  ],
-  [
-    "batteryGlyph",
-    () =>
-      batteryGlyph({
-        percent: 76,
-        limitPercent: 80,
-        charging: true,
-        wattsLabel: "22 W",
-      }),
-  ],
-  ["signalBars", () => signalBars({ percent: 76, label: "4G+" })],
   ["menuBarRing", () => menuBarRing({ percent: 62 })],
   [
     "tile + trend",
     () => tile({ glyph: "V", name: "Van", status: "82%", trend: van.soc }),
   ],
   [
-    "statCards × 8 + trends",
+    "statCards × 8",
     () =>
       statCards({
+        size: "compact",
         cards: Array.from({ length: 8 }, (_, i) => ({
           label: `Card ${i}`,
           value: i * 12.5,
           unit: "W",
-          sub: "a sub line",
           tone: "good" as const,
-          trend: i % 2 ? van.soc : undefined,
         })),
       }),
   ],

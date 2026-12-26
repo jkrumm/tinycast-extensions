@@ -90,15 +90,6 @@ describe("statusMarkdown — rows hidden when redundant", () => {
     expect(md).not.toContain("| SIM status |");
   });
 
-  it("drops the battery temperature row entirely", () => {
-    const md = statusMarkdown(
-      { ...BASE_STATUS, batteryTemperature: 30 },
-      false,
-      undefined,
-    );
-    expect(md).not.toContain("Battery temp");
-  });
-
   it("hides the SIM operator row when it matches the network operator", () => {
     const md = statusMarkdown(
       { ...BASE_STATUS, operator: "Fakecom", simOperator: "Fakecom" },
@@ -622,7 +613,6 @@ describe("statusMarkdown — no mobile network", () => {
     connection: "Disconnected",
     connectionText: "Disconnected",
     operator: "",
-    serviceType: "LimitedService",
     registered: false,
   };
 

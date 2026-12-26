@@ -8,7 +8,6 @@ import {
   compactTrends,
   newestTrendSample,
   solarPoints,
-  hasChartHistory,
   recentSamples,
   timeToFullOrEmpty,
   victronHistoryDue,
@@ -56,20 +55,13 @@ describe("appendSample", () => {
   });
 });
 
-describe("recentSamples / hasChartHistory", () => {
-  it("needs at least 6 samples inside the 72 h window", () => {
-    const five = fixtureSamples(NOW, 5);
-    const six = fixtureSamples(NOW, 6);
-    expect(hasChartHistory(five, NOW)).toBe(false);
-    expect(hasChartHistory(six, NOW)).toBe(true);
-  });
-
+describe("recentSamples", () => {
   it("ignores samples outside the window", () => {
     const stale = Array.from({ length: 8 }, (_, i) =>
       sample(NOW - HISTORY_WINDOW_MS - (i + 1) * 60_000),
     );
-    expect(recentSamples(stale, NOW)).toEqual([]);
-    expect(hasChartHistory(stale, NOW)).toBe(false);
+    const recent = fixtureSamples(NOW, 5);
+    expect(recentSamples([...stale, ...recent], NOW)).toEqual(recent);
   });
 });
 

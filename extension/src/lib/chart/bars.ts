@@ -1,6 +1,6 @@
 // Bar charts: `barChart` (vertical columns on a band axis, or horizontal ranked
-// rows) and the single labeled `thresholdBar`. d3-scale supplies the band and
-// linear scales; the output is a plain SVG string.
+// rows). d3-scale supplies the band and linear scales; the output is a plain
+// SVG string.
 
 import { scaleBand, scaleLinear } from "d3-scale";
 import {
@@ -17,13 +17,7 @@ import {
   svgDocument,
   text,
   textWidth,
-  thresholdColor,
 } from "./core";
-
-export interface BarSegment {
-  value: number;
-  color: RaycastColor;
-}
 
 export interface BarItem {
   label: string;
@@ -33,8 +27,6 @@ export interface BarItem {
   // Vertical only: multiplies the bar's strength (0–1), e.g. to mute a day
   // that rests on an estimate.
   opacity?: number;
-  // Stacked bar: segments are stacked from the baseline and `value` is ignored.
-  segments?: BarSegment[];
 }
 
 export interface BarChartSpec {
@@ -59,12 +51,6 @@ export interface BarChartSpec {
 }
 
 function totalOf(item: BarItem): number {
-  if (item.segments) {
-    return item.segments.reduce(
-      (sum, s) => sum + (isFiniteNumber(s.value) ? s.value : 0),
-      0,
-    );
-  }
   return isFiniteNumber(item.value) ? item.value : 0;
 }
 
@@ -206,34 +192,15 @@ function verticalBars(spec: BarChartSpec, opts: Size | undefined): string {
 
     if (Math.abs(yBase - yEnd) >= 1) {
       const d = barPath({ x, width: barW, yBase, yEnd, radius: 6 });
-      if (item.segments) {
-        const clipId = `bar-clip-${i}`;
-        defs.set(
-          clipId,
-          `<clipPath id="${clipId}"><path d="${d}" /></clipPath>`,
-        );
-        let cursor = yBase;
-        const stack = item.segments
-          .filter((s) => isFiniteNumber(s.value) && s.value !== 0)
-          .map((s) => {
-            const next = cursor + (y(s.value) - yBase);
-            const rect = `<rect x="${n(x)}" y="${n(Math.min(cursor, next))}" width="${n(barW)}" height="${n(Math.abs(cursor - next))}" fill="${s.color}" fill-opacity="${strength}" />`;
-            cursor = next;
-            return rect;
-          })
-          .join("");
-        parts.push(`<g clip-path="url(#${clipId})">${stack}</g>`);
-      } else {
-        const color = item.color ?? baseColor;
-        const gradient = fadeGradient({
-          color,
-          from: 0.95 * strength,
-          to: 0.6 * strength,
-          direction: total >= 0 ? "down" : "up",
-        });
-        defs.set(gradient.id, gradient.def);
-        parts.push(`<path d="${d}" fill="url(#${gradient.id})" />`);
-      }
+      const color = item.color ?? baseColor;
+      const gradient = fadeGradient({
+        color,
+        from: 0.95 * strength,
+        to: 0.6 * strength,
+        direction: total >= 0 ? "down" : "up",
+      });
+      defs.set(gradient.id, gradient.def);
+      parts.push(`<path d="${d}" fill="url(#${gradient.id})" />`);
     }
 
     if (
@@ -242,8 +209,7 @@ function verticalBars(spec: BarChartSpec, opts: Size | undefined): string {
         (labelHighlight && isHighlight && highlight !== undefined) ||
         i === tallest)
     ) {
-      const content =
-        isFiniteNumber(item.value) || item.segments ? format(total) : "—";
+      const content = isFiniteNumber(item.value) ? format(total) : "—";
       const half = textWidth(content, THEME.font.tick + 1) / 2;
       // A label the threshold line would strike through moves inside its bar.
       const struck =
@@ -346,8 +312,7 @@ function horizontalBars(spec: BarChartSpec, opts: Size | undefined): string {
         text({
           x: width - padX,
           y: top + 14,
-          content:
-            isFiniteNumber(item.value) || item.segments ? format(total) : "—",
+          content: isFiniteNumber(item.value) ? format(total) : "—",
           size: THEME.font.value,
           color: THEME.color.muted,
           anchor: "end",
@@ -375,57 +340,4 @@ export function barChart(spec: BarChartSpec, opts?: Size): string {
   return spec.orientation === "horizontal"
     ? horizontalBars(spec, opts)
     : verticalBars(spec, opts);
-}
-
-// ─── Threshold bar (single labeled horizontal bar) ─────────────────────────
-
-export interface ThresholdBarSpec {
-  label: string;
-  percent: number; // 0-100, position of the fill
-  valueText: string; // right-aligned value, e.g. "86% · 348 cycles"
-  invert?: boolean; // high is good (health) instead of high is bad (quota)
-}
-
-export function thresholdBar(spec: ThresholdBarSpec, opts?: Size): string {
-  const width = opts?.width ?? HERO_COL_WIDTH;
-  const height = opts?.height ?? 50;
-  const padX = THEME.pad.x;
-  const trackW = width - padX * 2;
-  const percent = clamp(
-    isFiniteNumber(spec.percent) ? spec.percent : 0,
-    0,
-    100,
-  );
-  const color = thresholdColor(percent, { invert: spec.invert });
-  const gradient = fadeGradient({
-    color,
-    from: 0.6,
-    to: 1,
-    direction: "right",
-  });
-  const fillW = Math.max(percent > 0 ? 8 : 0, (trackW * percent) / 100);
-  const barY = height - 20;
-
-  const body = `<defs>${gradient.def}</defs>${text({
-    x: padX,
-    y: 20,
-    content: spec.label,
-    size: THEME.font.title,
-    color: THEME.color.text,
-    weight: 600,
-    anchor: "start",
-  })}${text({
-    x: width - padX,
-    y: 20,
-    content: spec.valueText,
-    size: THEME.font.value,
-    color: THEME.color.muted,
-    anchor: "end",
-  })}<rect x="${padX}" y="${barY}" width="${trackW}" height="8" rx="4" fill="${THEME.color.muted}" fill-opacity="${THEME.opacity.track}" />${
-    fillW > 0
-      ? `<rect x="${padX}" y="${barY}" width="${n(fillW)}" height="8" rx="4" fill="url(#${gradient.id})" />`
-      : ""
-  }`;
-
-  return svgDocument(width, height, body);
 }

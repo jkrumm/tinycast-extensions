@@ -6,11 +6,10 @@ import { HomeCache, StatusCache } from "../home/types";
 
 const cache: HomeCache = {
   scenes: [
-    { id: "A1", name: "Chill", rooms: ["Wohnzimmer"], actionCount: 29 },
-    { id: "B2", name: "Aus", rooms: [], actionCount: 3 },
+    { id: "A1", name: "Chill", rooms: ["Wohnzimmer"] },
+    { id: "B2", name: "Aus", rooms: [] },
   ],
   doctor: {
-    total: 28,
     unreachable: [
       { name: "Bildschirm", room: "Wohnzimmer", manufacturer: null },
     ],

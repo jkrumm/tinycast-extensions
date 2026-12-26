@@ -10,7 +10,7 @@ import { join } from "path";
 import { NetgearClient } from "./client";
 import { CurlNetgearHttp } from "./transport";
 import { FakeRouter, startFakeRouter } from "./fake-router";
-import { rebootAndReconnect, reconnect, SimPinRequiredError } from "./flows";
+import { reconnect } from "./flows";
 import { findCreatedProfile } from "./apn-model";
 import {
   INITIAL_WATCHDOG_STATE,
@@ -520,34 +520,6 @@ describe("reboot", () => {
       expect(shutdowns()).toEqual(["restart", "Restart"]);
       expect(fake.state.rebootingUntil).toBe(0);
     });
-  });
-
-  it("rebootAndReconnect unlocks with the saved PIN and ends Connected", async () => {
-    await client.login(PASSWORD);
-    const status = await rebootAndReconnect({
-      client,
-      password: PASSWORD,
-      pinStore: new FakePinStore({ [ICCID]: fake.state.simPin }),
-      now: clock.now,
-      sleep: clock.sleep,
-    });
-    expect(status).toMatchObject({
-      simStatus: "Ready",
-      connection: "Connected",
-    });
-  });
-
-  it("rebootAndReconnect asks for the PIN when none is saved", async () => {
-    await client.login(PASSWORD);
-    await expect(
-      rebootAndReconnect({
-        client,
-        password: PASSWORD,
-        pinStore: new FakePinStore(),
-        now: clock.now,
-        sleep: clock.sleep,
-      }),
-    ).rejects.toBeInstanceOf(SimPinRequiredError);
   });
 
   it("counts down SIM PIN retries on a wrong PIN", async () => {

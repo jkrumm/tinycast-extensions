@@ -103,7 +103,6 @@ export function historyImage(history: SpeedTestRecord[]): string | null {
                 label: "Upload (Mbps)",
                 color: RAYCAST_COLOR.purple,
                 values: uploads,
-                axis: "left" as const,
                 fill: false,
                 format: mbps,
               },

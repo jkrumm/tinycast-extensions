@@ -16,8 +16,6 @@ const playing: SpotifyState = {
   cover: null,
   positionMs: 61_000,
   durationMs: 180_000,
-  shuffle: false,
-  repeat: "off",
 };
 
 const audioMock = vi.fn<(args: string[]) => Promise<SpotifyState>>();

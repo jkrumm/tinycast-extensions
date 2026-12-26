@@ -91,7 +91,5 @@ logs the SoC estimator and the daily consumption read stay in Tinycast's support
   (the Tinycast command returns; enable Background refresh again). The first Van Power open after the
   move removed the Tinycast LocalStorage keys; the history ring and trends are rebuilt by the next
   reads, the logs (`van-log.jsonl`, `van-trends.jsonl`) are untouched.
-- **Remove `van/legacy.ts` and the view's `migrated` gate** once the MacBook has opened Van Power on
-  the new build once (its LocalStorage keys are gone).
 - **Signing identity.** Auto-detect takes the first `Apple Development` identity; set `SIGN_IDENTITY`
   explicitly if there are several, or the designated requirement (and the grant) can change.

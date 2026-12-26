@@ -1,8 +1,8 @@
 // The "headline numbers" layer of a Detail, in two pieces that share one look —
 // no filled boxes, only hairlines, so they sit on Tinycast's translucent window
 // in both appearances (tokens only):
-//   - `statCards`: a strip of label / big value + unit / sub cells divided by
-//     hairlines; `size: "compact"` is the one-line label-over-value variant.
+//   - `statCards`: one-line cells of label over value + unit, divided by
+//     hairlines.
 //   - `statusPanel`: two or three big headline columns, each with an optional
 //     horizontal gauge (battery cell or thin bar) and one sub line.
 // Long-tail reference fields stay a markdown table. Same theme as the charts.
@@ -21,7 +21,6 @@ import {
   text,
   textWidth,
 } from "./core";
-import { SparklineSpec, sparklineMarkup } from "./series";
 
 export type StatTone = "good" | "warn" | "bad" | "neutral" | "accent";
 
@@ -35,23 +34,17 @@ export interface StatCard {
   label: string;
   value?: string | number | null; // missing / NaN → "—"
   unit?: string;
-  sub?: string;
   tone?: StatTone;
-  trend?: SparklineSpec["values"];
-  trendColor?: RaycastColor; // default: the tone colour, else accent
   delta?: StatDelta;
 }
 
 const DASH = "—";
 const PAD = THEME.pad.x;
 const HAIRLINE_OPACITY = 0.3; // × the 0.6 alpha of secondary text ≈ 18% net
-const VALUE_SIZE = 24;
-const VALUE_SIZE_MIN = 20; // a long value shrinks this far (the 20pt primary floor), then truncates
-const COMPACT_VALUE_SIZE = 20;
+const CARD_HEIGHT = 56;
+const CARD_VALUE_SIZE = 20; // the 20pt primary floor: a longer value truncates
 const UNIT_SIZE = THEME.font.title;
 const UNIT_GAP = 5;
-const SPARK_WIDTH = 56;
-const SPARK_HEIGHT = 30;
 const ARROW = { up: "▲", down: "▼", flat: "●" } as const;
 const TONE_COLOR: Record<StatTone, RaycastColor | null> = {
   good: THEME.color.good,
@@ -103,19 +96,18 @@ function valueText(value: StatCard["value"]): string | null {
 
 export interface StatCardsSpec {
   cards: StatCard[];
-  columns?: number; // 1–4 (compact: 1–6); default: all cards up to 4, else 3 (5–6) or 4 (7–8)
+  columns?: number; // 1–6; default: all cards up to 4, else 3 (5–6) or 4 (7+)
   width?: number; // canvas width, default HERO_COL_WIDTH
-  // "compact": label over a 20 pt value on one short row — no sub line, no
-  // sparkline — for the quiet secondary metrics under a panel.
-  size?: "standard" | "compact";
+  // The one size there is: label over a 20 pt value on one short row, for the
+  // quiet secondary metrics under a panel.
+  size: "compact";
 }
 
 const hairline = (x1: number, y1: number, x2: number, y2: number): string =>
   `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${THEME.color.muted}" stroke-opacity="${HAIRLINE_OPACITY}" stroke-width="${THEME.stroke.hairline}" />`;
 
-// Value + unit on one baseline. The value shrinks 24 → 20 pt before it
-// truncates (so a word like "Discharging" still fits a quarter-width cell);
-// the unit sits against whatever was drawn.
+// Value + unit on one baseline. The value shrinks from `size` to `minSize`
+// before it truncates; the unit sits against whatever was drawn.
 function valueRun(opts: {
   x: number;
   y: number;
@@ -176,16 +168,12 @@ function toneDot(tone: RaycastColor | null, x: number, y: number): string {
 
 function cellMarkup(
   card: StatCard,
-  box: { x: number; y: number; width: number; height: number },
-  opts: { compact: boolean; hasSub: boolean },
+  box: { x: number; y: number; width: number },
 ): string {
   const { x, y, width } = box;
-  const { compact, hasSub } = opts;
   const left = x + PAD;
   const inner = width - PAD * 2;
   const tone = TONE_COLOR[card.tone ?? "neutral"];
-  const value = valueText(card.value);
-  const hasTrend = !compact && (card.trend?.length ?? 0) > 1;
   const parts: string[] = [];
 
   // Label row: caps label, tone dot after it, delta pushed right.
@@ -232,48 +220,17 @@ function cellMarkup(
     );
   }
 
-  // Value row: big number + smaller unit; a sparkline sits to its right.
-  const valueY = y + (compact ? 43 : 50);
-  const sparkReserve = hasTrend ? SPARK_WIDTH + 8 : 0;
+  // Value row: big number + smaller unit.
   const run = valueRun({
     x: left,
-    y: valueY,
-    value,
+    y: y + 43,
+    value: valueText(card.value),
     unit: card.unit ?? "",
-    room: inner - sparkReserve,
-    size: compact ? COMPACT_VALUE_SIZE : VALUE_SIZE,
-    minSize: compact ? COMPACT_VALUE_SIZE : VALUE_SIZE_MIN,
+    room: inner,
+    size: CARD_VALUE_SIZE,
+    minSize: CARD_VALUE_SIZE,
   });
   parts.push(run.markup);
-  if (hasTrend) {
-    parts.push(
-      sparklineMarkup(
-        {
-          values: card.trend ?? [],
-          color: card.trendColor ?? tone ?? THEME.color.accent,
-        },
-        {
-          x: x + width - PAD - SPARK_WIDTH,
-          y: valueY - SPARK_HEIGHT + 2,
-          width: SPARK_WIDTH,
-          height: SPARK_HEIGHT,
-        },
-      ),
-    );
-  }
-
-  if (!compact && hasSub && card.sub) {
-    parts.push(
-      text({
-        x: left,
-        y: y + 71,
-        content: fitText(card.sub, THEME.font.tick, inner),
-        size: THEME.font.tick,
-        color: THEME.color.muted,
-        anchor: "start",
-      }),
-    );
-  }
   return parts.join("");
 }
 
@@ -282,24 +239,23 @@ function cellMarkup(
 // ≤ 8 headline numbers — anything longer is a table.
 export function statCards(spec: StatCardsSpec): string {
   const width = spec.width ?? HERO_COL_WIDTH;
-  const compact = spec.size === "compact";
   const count = spec.cards.length;
-  const rowHeight = compact ? 56 : spec.cards.some((c) => c.sub) ? 82 : 60;
   if (count === 0) {
-    return emptyChart({ width, height: rowHeight, message: "No data yet" });
+    return emptyChart({ width, height: CARD_HEIGHT, message: "No data yet" });
   }
   const columns = Math.min(
-    compact ? 6 : 4,
+    6,
     Math.max(1, Math.floor(spec.columns ?? defaultColumns(count))),
   );
   const rows = Math.max(1, Math.ceil(count / columns));
   const cellWidth = width / columns;
-  const height = rows * rowHeight;
-  const hasSub = spec.cards.some((c) => c.sub);
+  const height = rows * CARD_HEIGHT;
 
   const parts: string[] = [hairline(0, 0.5, width, 0.5)];
   for (let r = 1; r <= rows; r++) {
-    parts.push(hairline(0, r * rowHeight - 0.5, width, r * rowHeight - 0.5));
+    parts.push(
+      hairline(0, r * CARD_HEIGHT - 0.5, width, r * CARD_HEIGHT - 0.5),
+    );
   }
   for (let r = 0; r < rows; r++) {
     const inRow = Math.min(columns, count - r * columns);
@@ -307,25 +263,20 @@ export function statCards(spec: StatCardsSpec): string {
       parts.push(
         hairline(
           c * cellWidth,
-          r * rowHeight + 12,
+          r * CARD_HEIGHT + 12,
           c * cellWidth,
-          (r + 1) * rowHeight - 12,
+          (r + 1) * CARD_HEIGHT - 12,
         ),
       );
     }
   }
   spec.cards.forEach((card, i) => {
     parts.push(
-      cellMarkup(
-        card,
-        {
-          x: (i % columns) * cellWidth,
-          y: Math.floor(i / columns) * rowHeight,
-          width: cellWidth,
-          height: rowHeight,
-        },
-        { compact, hasSub },
-      ),
+      cellMarkup(card, {
+        x: (i % columns) * cellWidth,
+        y: Math.floor(i / columns) * CARD_HEIGHT,
+        width: cellWidth,
+      }),
     );
   });
   return svgDocument(width, height, parts.join(""));

@@ -28,28 +28,23 @@ function parseJson(raw: string): unknown {
   }
 }
 
-// `countKey` differs: the CLI says `action_count`, our own cache `actionCount`.
-const toScene =
-  (countKey: string) =>
-  (v: unknown): Scene[] => {
-    if (!isObject(v)) return [];
-    const id = str(v.id);
-    const name = str(v.name);
-    if (!id || !name) return [];
-    const rooms = Array.isArray(v.rooms)
-      ? v.rooms.filter((r): r is string => typeof r === "string")
-      : [];
-    const actionCount =
-      typeof v[countKey] === "number" ? (v[countKey] as number) : 0;
-    return [{ id, name, rooms, actionCount }];
-  };
+function toScene(v: unknown): Scene[] {
+  if (!isObject(v)) return [];
+  const id = str(v.id);
+  const name = str(v.name);
+  if (!id || !name) return [];
+  const rooms = Array.isArray(v.rooms)
+    ? v.rooms.filter((r): r is string => typeof r === "string")
+    : [];
+  return [{ id, name, rooms }];
+}
 
-function toScenes(value: unknown, countKey: string): Scene[] | null {
-  return Array.isArray(value) ? value.flatMap(toScene(countKey)) : null;
+function toScenes(value: unknown): Scene[] | null {
+  return Array.isArray(value) ? value.flatMap(toScene) : null;
 }
 
 export function parseScenes(raw: string): Scene[] | null {
-  return toScenes(parseJson(raw), "action_count");
+  return toScenes(parseJson(raw));
 }
 
 function toDoctor(value: unknown): Doctor | null {
@@ -57,7 +52,6 @@ function toDoctor(value: unknown): Doctor | null {
   const list = (v: unknown): Json[] =>
     Array.isArray(v) ? v.filter(isObject) : [];
   return {
-    total: typeof value.total === "number" ? value.total : 0,
     unreachable: list(value.unreachable).flatMap((a) => {
       const name = str(a.name);
       return name
@@ -170,11 +164,11 @@ const isDevice = (v: unknown): v is Device =>
   typeof v.dimmable === "boolean" &&
   typeof v.reachable === "boolean";
 
-// The LocalStorage entry written by `serializeCache`.
+// The LocalStorage entry written by run.ts.
 export function parseCache(raw: string): HomeCache | null {
   const value = parseJson(raw);
   if (!isObject(value) || typeof value.fetchedAt !== "number") return null;
-  const scenes = toScenes(value.scenes, "actionCount");
+  const scenes = toScenes(value.scenes);
   if (!scenes) return null;
   const doctor =
     isObject(value.doctor) && Array.isArray(value.doctor.lowBattery)
@@ -186,9 +180,6 @@ export function parseCache(raw: string): HomeCache | null {
     : [];
   return { scenes, doctor, devices, fetchedAt: value.fetchedAt };
 }
-
-export const serializeCache = (cache: HomeCache): string =>
-  JSON.stringify(cache);
 
 const num = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -218,7 +209,7 @@ function toStatus(value: unknown): HomeStatus | null {
 export const parseStatus = (raw: string): HomeStatus | null =>
   toStatus(parseJson(raw));
 
-// The LocalStorage entry written by `serializeStatusCache` (camelCase).
+// The LocalStorage entry written by run.ts (camelCase).
 export function parseStatusCache(raw: string): StatusCache | null {
   const value = parseJson(raw);
   if (!isObject(value) || typeof value.fetchedAt !== "number") return null;
@@ -231,6 +222,3 @@ export function parseStatusCache(raw: string): StatusCache | null {
       }
     : null;
 }
-
-export const serializeStatusCache = (cache: StatusCache): string =>
-  JSON.stringify(cache);

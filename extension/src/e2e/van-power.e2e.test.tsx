@@ -284,22 +284,6 @@ describe("van power command", () => {
     expect(stored[0]).toMatchObject({ soc: 98, pvW: 19 });
   });
 
-  it("the first open moves the old LocalStorage state into the files and keeps a paused sampler paused", async () => {
-    const samples = fixtureSamples(Date.now() - 3_600_000, 3);
-    await LocalStorage.setItem("van-history", JSON.stringify(samples));
-    await LocalStorage.setItem(
-      "van-sampler",
-      JSON.stringify({ paused: true, lastRunAt: 1 }),
-    );
-    readMock.mockResolvedValue({ helper: HELPER_FULL, keyMissing: false });
-    const renderer = await open();
-    const stored = JSON.parse(readFileSync(vanStatePath(HISTORY_FILE), "utf8"));
-    expect(stored).toHaveLength(4); // the migrated ring + this open's reading
-    expect(existsSync(vanStatePath(PAUSED_FILE))).toBe(true);
-    expect(markdownOf(renderer)).toContain("_Background sampling paused_");
-    expect(await LocalStorage.allItems()).toEqual({});
-  });
-
   it("anchors the estimate to many stored readings", async () => {
     await saveVanHistory(fixtureSamples(Date.now() - 3_600_000, 12));
     readMock.mockResolvedValue({ helper: HELPER_FULL, keyMissing: false });

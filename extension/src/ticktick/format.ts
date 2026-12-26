@@ -19,11 +19,6 @@ export function taskDate(due: string): string {
   });
 }
 
-// Pass YYYY-MM-DD directly — the server normalizes to ISO midnight UTC and sets isAllDay.
-export function toTickTickDate(yyyymmdd: string): string {
-  return yyyymmdd;
-}
-
 // Next Saturday from today (returns today if already Saturday).
 export function nextSaturday(): string {
   const d = new Date();

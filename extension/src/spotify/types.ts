@@ -12,6 +12,4 @@ export interface SpotifyState {
   cover: string | null;
   positionMs: number | null;
   durationMs: number | null;
-  shuffle: boolean | null;
-  repeat: string | null;
 }

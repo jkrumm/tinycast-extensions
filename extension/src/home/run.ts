@@ -20,8 +20,6 @@ import {
   parseScenes,
   parseStatus,
   parseStatusCache,
-  serializeCache,
-  serializeStatusCache,
 } from "./parse";
 import {
   Device,
@@ -70,7 +68,7 @@ export const localStorageHome: HomeStore = {
     const raw = await LocalStorage.getItem<string>(CACHE_KEY);
     return raw ? parseCache(raw) : null;
   },
-  write: (value) => LocalStorage.setItem(CACHE_KEY, serializeCache(value)),
+  write: (value) => LocalStorage.setItem(CACHE_KEY, JSON.stringify(value)),
 };
 
 export async function fetchScenes(run: RunHome = runHome): Promise<Scene[]> {
@@ -168,8 +166,7 @@ export const localStorageStatus: StatusStore = {
     const raw = await LocalStorage.getItem<string>(STATUS_KEY);
     return raw ? parseStatusCache(raw) : null;
   },
-  write: (value) =>
-    LocalStorage.setItem(STATUS_KEY, serializeStatusCache(value)),
+  write: (value) => LocalStorage.setItem(STATUS_KEY, JSON.stringify(value)),
   async readMarker() {
     const raw = await LocalStorage.getItem<string>(NAMI_WRITE_KEY);
     if (!raw) return null;

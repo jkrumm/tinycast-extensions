@@ -237,7 +237,7 @@ export function textWidth(content: string, size: number): number {
 
 // A vertical fade of one colour — the area/bar gradient. Deterministic id (same
 // params, same id, same definition) so two charts composed into one document
-// by heroColumns() can share it without a collision.
+// by heroRows() can share it without a collision.
 export function fadeGradient(opts: {
   color: RaycastColor;
   from: number;

@@ -40,19 +40,14 @@ export function parseState(raw: string): SpotifyState | null {
     cover: str(json.cover),
     positionMs: num(json.position_ms),
     durationMs: num(json.duration_ms),
-    shuffle: bool(json.shuffle),
-    repeat: str(json.repeat),
   };
 }
 
 // ─── Volume arguments ───────────────────────────────────────────────────────
 
-// The CLI clamps to 0..100; `+N` / `-N` are relative, a bare number absolute.
+// The CLI clamps to 0..100; `+N` / `-N` are relative.
 export const volumeDelta = (delta: number): string =>
   delta >= 0 ? `+${delta}` : String(delta);
-
-export const volumeAbsolute = (percent: number): string =>
-  String(Math.min(100, Math.max(0, Math.round(percent))));
 
 // ─── Text ───────────────────────────────────────────────────────────────────
 

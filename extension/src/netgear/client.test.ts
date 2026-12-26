@@ -75,14 +75,11 @@ describe("parseStatus", () => {
       },
     });
     const registered = parseStatus(model("LteService", "Fakecom"));
-    expect(registered.serviceType).toBe("LteService");
     expect(registered.registered).toBe(true);
     // The 2026-10-06 incident: cells seen, never allowed on.
     const limited = parseStatus(model("LimitedService", ""));
-    expect(limited.serviceType).toBe("LimitedService");
     expect(limited.registered).toBe(false);
     expect(parseStatus(model("NoService", "Fakecom")).registered).toBe(false);
-    expect(parseStatus(model(undefined, "Fakecom")).serviceType).toBe("");
     expect(parseStatus(model(undefined, "Fakecom")).registered).toBe(false);
     // A real service type without an operator name is not registered either.
     expect(parseStatus(model("LteService", "")).registered).toBe(false);
@@ -103,7 +100,6 @@ describe("parseStatus", () => {
       inactivityCause: "",
       connectionText: "4G+",
       operator: "Fakecom",
-      serviceType: "LteService",
       registered: true,
       currentlyRoaming: false,
       mcc: "001",
@@ -111,19 +107,16 @@ describe("parseStatus", () => {
       country: "Fakeland",
       band: "LTE B7",
       radioQuality: 38,
-      rxLevel: -95,
       txLevel: 12,
       rsrp: -98,
       rsrq: -12,
       sinr: 4,
       rssi: -68,
-      bars: 2,
       cellId: "25480193",
       caSecondaryCells: 1,
       dataTransferredGB: 61.44,
       battChargeLevel: 76,
       charging: true,
-      batteryState: "Normal",
       simStatus: "Ready",
       simPinMode: "Enabled",
       simPinRetry: 3,
@@ -144,7 +137,6 @@ describe("parseStatus", () => {
         },
       ],
       uptimeSeconds: 90811,
-      batteryTemperature: 43,
       smsReady: true,
       smsUnread: 2,
       iccid: "8900000000000000001",
@@ -224,7 +216,6 @@ describe("parseStatus", () => {
     const status = parseStatus(guestModel);
     expect(status.connectedDevices).toEqual([]);
     expect(status.uptimeSeconds).toBeNull();
-    expect(status.batteryTemperature).toBeNull();
     expect(status.smsReady).toBe(false);
     expect(status.smsUnread).toBe(0);
     expect(status.iccid).toBe("");
@@ -246,7 +237,6 @@ describe("parseStatus", () => {
     expect(status.rsrq).toBeNull();
     expect(status.sinr).toBeNull();
     expect(status.rssi).toBeNull();
-    expect(status.bars).toBeNull();
     expect(status.cellId).toBeNull();
     expect(status.caSecondaryCells).toBeNull();
   });

@@ -138,34 +138,6 @@ for (const [name, spanMs, count] of [
   const { times, van } = series(3 * D, 144, 9);
   add(
     "lib-dual",
-    "dual-solar-battery",
-    svg.areaChart(
-      {
-        times,
-        series: [
-          {
-            label: "Solar",
-            color: C.yellow,
-            values: van.solarW,
-            axis: "left",
-            format: fmt(" W"),
-          },
-          {
-            label: "Battery current",
-            color: C.blue,
-            values: van.batteryA,
-            axis: "right",
-            fill: false,
-            format: (v) =>
-              `${v < 0 ? "−" : v > 0 ? "+" : ""}${Math.abs(v).toFixed(1)} A`,
-          },
-        ],
-      },
-      { height: 200 },
-    ),
-  );
-  add(
-    "lib-dual",
     "line-two-same-axis",
     svg.lineChart({
       times,
@@ -182,7 +154,6 @@ for (const [name, spanMs, count] of [
           label: "Solar",
           color: C.orange,
           values: van.solarW.map((w) => w / 3),
-          axis: "left",
           format: fmt(""),
         },
       ],
@@ -313,22 +284,6 @@ for (const [name, spanMs, count] of [
   );
   add(
     "lib-bars",
-    "bar-stacked",
-    svg.barChart({
-      items: days.slice(0, 5).map((v, i) => ({
-        label: labels[i],
-        value: 0,
-        segments: [
-          { value: v * 0.6, color: C.blue },
-          { value: v * 0.3, color: C.purple },
-          { value: v * 0.1, color: C.orange },
-        ],
-      })),
-      format: usd,
-    }),
-  );
-  add(
-    "lib-bars",
     "bar-horizontal",
     svg.barChart({
       orientation: "horizontal",
@@ -343,145 +298,23 @@ for (const [name, spanMs, count] of [
     }),
   );
   add("lib-bars", "bar-empty", svg.barChart({ items: [] }));
-  add(
-    "lib-bars",
-    "threshold-bars",
-    svg.heroColumns(
-      [
-        svg.thresholdBar(
-          { label: "Quota", percent: 30, valueText: "30%" },
-          { width: 340 },
-        ),
-        svg.thresholdBar(
-          { label: "Quota", percent: 95, valueText: "95%" },
-          { width: 340 },
-        ),
-      ],
-      { width: 680 },
-    ),
-  );
 }
 
-{
-  const v = series(3 * D, 60, 4).van;
-  add(
-    "lib-small",
-    "sparklines",
-    svg.heroColumns(
-      [
-        svg.sparkline(
-          { values: v.soc, color: C.green },
-          { width: 220, height: 48 },
-        ),
-        svg.sparkline(
-          { values: v.solarW, color: C.yellow },
-          { width: 220, height: 48 },
-        ),
-        svg.sparkline(
-          { values: [3, null, 5, 8, 4, 6], color: C.blue },
-          { width: 220, height: 48 },
-        ),
-      ],
-      { width: 680, height: 60 },
-    ),
-  );
-  add(
-    "lib-small",
-    "ring-single",
-    svg.ring({ percent: 72, label: "Disk", sublabel: "72 of 100 GB" }),
-  );
-  add(
-    "lib-small",
-    "rings-states",
-    svg.ringGaugeRow([
-      { percent: 0, label: "Empty", sublabel: "0%" },
-      { percent: 3, label: "Tiny", sublabel: "3%" },
-      { percent: 62, label: "Mid", sublabel: "62%" },
-      { percent: 100, label: "Full", sublabel: "100%" },
-    ]),
-  );
-  add(
-    "lib-small",
-    "battery-glyphs",
-    svg.heroColumns(
-      [
-        svg.batteryGlyph(
-          { percent: 18, charging: false, wattsLabel: "−6.2 W" },
-          { width: 226, height: 170 },
-        ),
-        svg.batteryGlyph(
-          {
-            percent: 64,
-            charging: true,
-            limitPercent: 80,
-            wattsLabel: "+22 W",
-          },
-          { width: 226, height: 170 },
-        ),
-        svg.batteryGlyph({ percent: 100 }, { width: 226, height: 170 }),
-      ],
-      { width: 680, height: 170 },
-    ),
-  );
-  add(
-    "lib-small",
-    "signal-bars",
-    svg.heroColumns(
-      [
-        svg.signalBars(
-          { percent: 12, label: "3G" },
-          { width: 226, height: 170 },
-        ),
-        svg.signalBars(
-          { percent: 55, label: "4G" },
-          { width: 226, height: 170 },
-        ),
-        svg.signalBars(
-          { percent: 96, label: "4G+" },
-          { width: 226, height: 170 },
-        ),
-      ],
-      { width: 680, height: 170 },
-    ),
-  );
-  add("lib-small", "menubar-ring", svg.menuBarRing({ percent: 62 }));
-}
+add("lib-small", "menubar-ring", svg.menuBarRing({ percent: 62 }));
 
 // ─── Stat cards ─────────────────────────────────────────────────────────────
 
 {
-  const spark = vanFixture({ end: END, hours: 24, count: 40, seed: 6 });
   const base: svg.StatCard[] = [
-    {
-      label: "Net current",
-      value: "+8.4",
-      unit: "A",
-      tone: "good",
-      sub: "full in ~3h",
-      trend: spark.batteryA,
-    },
-    {
-      label: "Solar",
-      value: 148,
-      unit: "W",
-      sub: "Bulk",
-      trend: spark.solarW,
-      trendColor: C.yellow,
-    },
+    { label: "Net current", value: "+8.4", unit: "A", tone: "good" },
+    { label: "Solar", value: 148, unit: "W" },
     { label: "Yield today", value: "1.24", unit: "kWh" },
-    {
-      label: "Cells Δ",
-      value: 34,
-      unit: "mV",
-      tone: "warn",
-      sub: "4 cells",
-    },
+    { label: "Cells Δ", value: 34, unit: "mV", tone: "warn" },
     {
       label: "Voltage",
       value: "13.42",
       unit: "V",
       tone: "bad",
-      sub: "3.351–3.362 V",
       delta: { value: "0.2 V", direction: "down", good: false },
     },
     {
@@ -491,39 +324,32 @@ for (const [name, spanMs, count] of [
       delta: { value: "1.1", direction: "up" },
     },
     { label: "Cycles", value: 407, tone: "accent" },
-    { label: "Capacity", value: null, unit: "Ah", sub: "not reported" },
+    { label: "Capacity", value: null, unit: "Ah" },
   ];
   for (const count of [1, 2, 3, 4, 5, 6, 7, 8]) {
     add(
       "lib-cards",
       `cards-${count}`,
-      svg.statCards({ cards: base.slice(0, count) }),
+      svg.statCards({ size: "compact", cards: base.slice(0, count) }),
     );
   }
   add(
     "lib-cards",
     "cards-edge",
     svg.statCards({
+      size: "compact",
       columns: 3,
       cards: [
         {
           label: "A very long label that cannot possibly fit",
           value: "123456789.123",
           unit: "kWh",
-          sub: "an equally long sub line that must be truncated with an ellipsis",
           tone: "good",
           delta: { value: "12.5 kWh", direction: "up", good: true },
         },
-        { label: "Missing", value: undefined, unit: "A", sub: "—" },
-        { label: "NaN", value: NaN, trend: [1, 2], sub: "one sparkline" },
+        { label: "Missing", value: undefined, unit: "A" },
+        { label: "NaN", value: NaN },
       ],
-    }),
-  );
-  add(
-    "lib-cards",
-    "cards-nosub",
-    svg.statCards({
-      cards: base.slice(0, 4).map((c) => ({ ...c, sub: undefined })),
     }),
   );
 }
@@ -843,7 +669,7 @@ for (const p of selected) {
   writeFileSync(join(OUT, `${p.name}.svg`), p.svg);
   for (const theme of THEMES) {
     if (CORESVG) {
-      writeFileSync(join(OUT, `.${p.name}.src.svg`), p.svg);
+      writeFileSync(join(OUT, `.${p.name}.src.svg`), themed(p.svg, theme));
       execFileSync(coresvgBinary(), [
         join(OUT, `.${p.name}.src.svg`),
         theme,

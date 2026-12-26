@@ -1,5 +1,5 @@
-// Time-series charts: `areaChart` / `lineChart` (one or two series, optional
-// second y-axis, real time on x) and the tiny inline `sparkline`. d3-scale and
+// Time-series charts: `areaChart` / `lineChart` (one or two series on one
+// y-axis, real time on x) and the tiny inline `sparklineMarkup`. d3-scale and
 // d3-shape are used as math only — scales, nice ticks, monotone curves — the
 // output is a plain SVG string.
 
@@ -42,8 +42,6 @@ export interface TimeSeries {
   // series sampled at different moments (dense solar W, sparse readings) that
   // must not share a time axis. Default: the chart's `times`.
   times?: number[];
-  // Default: the first series on the left axis, the second on the right.
-  axis?: "left" | "right";
   domain?: [number, number]; // fixed y range (e.g. SoC 0–100); default = data range
   format?: (v: number) => string; // ticks, last-value chip, extrema labels
   fill?: boolean; // gradient area under the line; default per chart kind
@@ -66,11 +64,11 @@ export interface TimeChartSpec {
   // Weekday labels centred in each local day and a hairline at every midnight,
   // instead of d3's nice ticks.
   dayAxis?: boolean;
-  // Dots (optionally labelled) at exact measurements on the left axis' scale —
+  // Dots (optionally labelled) at exact measurements on the y axis' scale —
   // e.g. the battery-% readings on the estimated curve. A label that would
   // collide with the previous one is dropped (its dot stays).
   marks?: ChartMark[];
-  // Reserve at least this much width for the left axis' tick labels, so two
+  // Reserve at least this much width for the y axis' tick labels, so two
   // stacked charts line up their plot areas.
   axisWidth?: number;
   // No x labels (and no room for them): the chart below carries the axis.
@@ -79,7 +77,7 @@ export interface TimeChartSpec {
 
 export interface ChartMark {
   t: number; // epoch ms
-  v: number; // value on the first (left) axis
+  v: number; // value on the y axis
   label?: string; // omit for a bare dot
   color?: RaycastColor;
 }
@@ -109,7 +107,6 @@ function defaultTimeFormat(opts: {
 
 interface Layer {
   series: TimeSeries;
-  side: "left" | "right";
   fill: boolean;
   format: (v: number) => string;
   // Aligned with `times`; v === null is a gap.
@@ -118,8 +115,6 @@ interface Layer {
 }
 
 interface Axis {
-  side: "left" | "right";
-  layers: Layer[];
   y: (v: number) => number;
   domain: [number, number];
   ticks: number[];
@@ -129,14 +124,13 @@ interface Axis {
 function buildLayers(spec: TimeChartSpec, fillDefault: boolean): Layer[] {
   return spec.series
     .slice(0, 2)
-    .map((series, index): Layer => {
+    .map((series): Layer => {
       const points = (series.times ?? spec.times).map((t, i) => {
         const v = series.values[i];
         return { t, v: isFiniteNumber(t) && isFiniteNumber(v) ? v : null };
       });
       return {
         series,
-        side: series.axis ?? (index === 0 ? "left" : "right"),
         fill: series.fill ?? fillDefault,
         format: series.format ?? formatNumber,
         points,
@@ -148,38 +142,12 @@ function buildLayers(spec: TimeChartSpec, fillDefault: boolean): Layer[] {
     .filter((layer) => layer.valid.length > 0);
 }
 
-// The smallest "nice" step (1, 2, 2.5, 5 × 10^k) whose `intervals` steps cover
-// [lo, hi], with the range snapped to a multiple of the step — so a second y
-// axis can share the first axis' gridlines instead of drawing its own.
-function alignedDomain(
-  lo: number,
-  hi: number,
-  intervals: number,
-): { domain: [number, number]; ticks: number[] } {
-  const power = Math.floor(Math.log10((hi - lo) / intervals)) - 1;
-  for (let k = power; ; k++) {
-    for (const mantissa of [1, 2, 2.5, 5]) {
-      const step = mantissa * 10 ** k;
-      const start = Math.floor(lo / step + 1e-9) * step;
-      if (start + intervals * step >= hi - 1e-9) {
-        const ticks = Array.from({ length: intervals + 1 }, (_, i) =>
-          Number((start + i * step).toPrecision(12)),
-        );
-        return { domain: [ticks[0], ticks[intervals]], ticks };
-      }
-    }
-  }
-}
-
 function buildAxis(opts: {
-  side: "left" | "right";
   layers: Layer[];
   top: number;
   bottom: number;
-  // Interval count of the gridline axis: draw this axis' ticks on those lines.
-  alignTo?: number;
 }): Axis {
-  const { side, layers, top, bottom } = opts;
+  const { layers, top, bottom } = opts;
   const values = layers.flatMap((l) => l.valid.map((p) => p.v));
   const filled = layers.some((l) => l.fill);
   let lo = Math.min(...values);
@@ -201,18 +169,6 @@ function buildAxis(opts: {
       if (!(filled && lo === 0)) lo -= pad;
     }
   }
-  if (opts.alignTo && !fixed) {
-    const aligned = alignedDomain(lo, hi, opts.alignTo);
-    const scale = scaleLinear().domain(aligned.domain).range([bottom, top]);
-    return {
-      side,
-      layers,
-      y: (v) => scale(v),
-      domain: aligned.domain,
-      ticks: aligned.ticks,
-      format: layers[0].format,
-    };
-  }
   const tickCount = clamp(Math.floor((bottom - top) / 34), 2, 5);
   const scale = scaleLinear()
     .domain([lo, hi])
@@ -220,8 +176,6 @@ function buildAxis(opts: {
     .range([bottom, top]);
   const domain = scale.domain() as [number, number];
   return {
-    side,
-    layers,
     y: (v) => scale(v),
     domain,
     ticks: scale.ticks(tickCount),
@@ -253,33 +207,13 @@ function timeChart(
   const top = hasLegend ? 36 : THEME.pad.top + 6;
   const bottom = height - (spec.hideXLabels ? 8 : 26);
 
-  const sides = (["left", "right"] as const)
-    .map((side) => ({ side, layers: layers.filter((l) => l.side === side) }))
-    .filter((group) => group.layers.length > 0)
-    .reduce<Axis[]>((axes, group) => {
-      const first = axes[0];
-      return [
-        ...axes,
-        buildAxis({
-          ...group,
-          top,
-          bottom,
-          alignTo: first ? first.ticks.length - 1 : undefined,
-        }),
-      ];
-    }, []);
-  const left = sides.find((a) => a.side === "left");
-  const right = sides.find((a) => a.side === "right");
-  const gridAxis = left ?? right!;
-
-  const tickWidth = (axis?: Axis) =>
-    axis
-      ? Math.max(
-          ...axis.ticks.map((t) => textWidth(axis.format(t), THEME.font.tick)),
-        ) + 8
-      : 0;
-  const plotL = padX + Math.max(tickWidth(left), spec.axisWidth ?? 0);
-  const plotR = width - padX - tickWidth(right);
+  const axis = buildAxis({ layers, top, bottom });
+  const tickWidth =
+    Math.max(
+      ...axis.ticks.map((t) => textWidth(axis.format(t), THEME.font.tick)),
+    ) + 8;
+  const plotL = padX + Math.max(tickWidth, spec.axisWidth ?? 0);
+  const plotR = width - padX;
 
   const times = layers.flatMap((l) => l.valid.map((p) => p.t));
   let t0 = spec.domain ? spec.domain[0] : Math.min(...times);
@@ -290,7 +224,6 @@ function timeChart(
   }
   const xScale = scaleTime().domain([t0, t1]).range([plotL, plotR]);
   const x = (t: number) => xScale(t);
-  const axisOf = (layer: Layer) => (layer.side === "left" ? left : right)!;
 
   const defs = new Map<string, string>();
   const backdrop: string[] = [];
@@ -311,10 +244,10 @@ function timeChart(
     );
   }
 
-  // Hairline gridlines at the first axis' nice ticks, a stronger baseline, and
-  // a zero line wherever an axis crosses zero.
-  for (const tick of gridAxis.ticks) {
-    const y = Math.round(gridAxis.y(tick)) + 0.5;
+  // Hairline gridlines at the y axis' nice ticks, a stronger baseline, and a
+  // zero line where the axis crosses zero.
+  for (const tick of axis.ticks) {
+    const y = Math.round(axis.y(tick)) + 0.5;
     if (Math.abs(y - bottom) < 1) continue;
     grid.push(
       `<line x1="${n(plotL)}" y1="${y}" x2="${n(plotR)}" y2="${y}" stroke="${THEME.color.muted}" stroke-opacity="${THEME.opacity.grid}" stroke-width="${THEME.stroke.hairline}" />`,
@@ -323,36 +256,30 @@ function timeChart(
   grid.push(
     `<line x1="${n(plotL)}" y1="${bottom + 0.5}" x2="${n(plotR)}" y2="${bottom + 0.5}" stroke="${THEME.color.muted}" stroke-opacity="${THEME.opacity.axis}" stroke-width="${THEME.stroke.hairline}" />`,
   );
-  for (const axis of sides) {
-    const [lo, hi] = axis.domain;
-    if (lo < 0 && hi > 0) {
-      const y = Math.round(axis.y(0)) + 0.5;
-      grid.push(
-        `<line x1="${n(plotL)}" y1="${y}" x2="${n(plotR)}" y2="${y}" stroke="${THEME.color.muted}" stroke-opacity="${THEME.opacity.axis}" stroke-width="${THEME.stroke.hairline}" />`,
-      );
-    }
+  const [lo, hi] = axis.domain;
+  if (lo < 0 && hi > 0) {
+    const y = Math.round(axis.y(0)) + 0.5;
+    grid.push(
+      `<line x1="${n(plotL)}" y1="${y}" x2="${n(plotR)}" y2="${y}" stroke="${THEME.color.muted}" stroke-opacity="${THEME.opacity.axis}" stroke-width="${THEME.stroke.hairline}" />`,
+    );
   }
 
-  // Y tick labels — quiet, muted, the second axis on the right.
-  for (const axis of sides) {
-    for (const tick of axis.ticks) {
-      labels.push(
-        text({
-          x: axis.side === "left" ? plotL - 8 : plotR + 8,
-          y: axis.y(tick) + THEME.font.tick * 0.36,
-          content: axis.format(tick),
-          size: THEME.font.tick,
-          color: THEME.color.muted,
-          anchor: axis.side === "left" ? "end" : "start",
-        }),
-      );
-    }
+  // Y tick labels — quiet, muted.
+  for (const tick of axis.ticks) {
+    labels.push(
+      text({
+        x: plotL - 8,
+        y: axis.y(tick) + THEME.font.tick * 0.36,
+        content: axis.format(tick),
+        size: THEME.font.tick,
+        color: THEME.color.muted,
+        anchor: "end",
+      }),
+    );
   }
 
   for (const layer of layers) {
-    const axis = axisOf(layer);
     const { color } = layer.series;
-    const [lo, hi] = axis.domain;
     const pixels = layer.points.map((p) => ({
       x: x(p.t),
       y: p.v === null ? null : axis.y(p.v),
@@ -393,13 +320,12 @@ function timeChart(
         const crossings = (x0: number, x1: number, above: boolean): number => {
           const [y0, y1] = above ? [y - 17, y] : [y, y + 17];
           return layers.reduce((count, l) => {
-            const ax = axisOf(l);
             return (
               count +
               l.points.filter((p) => {
                 if (p.v === null) return false;
                 const px = x(p.t);
-                const py = ax.y(p.v);
+                const py = axis.y(p.v);
                 return px >= x0 && px <= x1 && py > y0 && py < y1;
               }).length
             );
@@ -457,7 +383,7 @@ function timeChart(
   for (const mark of [...(spec.marks ?? [])].sort((a, b) => a.t - b.t)) {
     const px = x(mark.t);
     if (px < plotL || px > plotR || !isFiniteNumber(mark.v)) continue;
-    const py = (left ?? right!).y(mark.v);
+    const py = axis.y(mark.v);
     const color = mark.color ?? THEME.color.accent;
     markers.push(
       `<circle cx="${n(px)}" cy="${n(py)}" r="7" fill="${color}" fill-opacity="0.2" /><circle cx="${n(px)}" cy="${n(py)}" r="3.5" fill="${color}" />`,
@@ -483,7 +409,6 @@ function timeChart(
   const chips: Box[] = [];
   const lastX: number[] = [];
   for (const layer of layers) {
-    const axis = axisOf(layer);
     const { color } = layer.series;
     const last = layer.valid[layer.valid.length - 1];
     const px = x(last.t);
@@ -528,7 +453,6 @@ function timeChart(
   // Min / max markers, skipped when they'd collide with a last-value chip.
   for (const [i, layer] of layers.entries()) {
     if (!layer.series.extrema || layer.valid.length < 3) continue;
-    const axis = axisOf(layer);
     const lo = layer.valid.reduce((a, p) => (p.v < a.v ? p : a));
     const hi = layer.valid.reduce((a, p) => (p.v > a.v ? p : a));
     if (hi.v - lo.v < 1e-9) continue;
@@ -681,7 +605,6 @@ export function lineChart(spec: TimeChartSpec, opts?: Size): string {
 export interface SparklineSpec {
   values: Array<number | null>; // evenly spaced; null / NaN leave a gap
   color?: RaycastColor;
-  fill?: boolean; // gradient under the line, default true
 }
 
 const SPARK_MAX_POINTS = 60;
@@ -738,16 +661,13 @@ export function sparklineMarkup(spec: SparklineSpec, box: Box): string {
     from: THEME.opacity.areaTop,
     to: THEME.opacity.areaBottom,
   });
-  const areaPath =
-    spec.fill === false
-      ? null
-      : area<{ x: number; y: number | null }>()
-          .defined((p) => p.y !== null)
-          .x((p) => p.x)
-          .y0(box.y + box.height - 1)
-          .y1((p) => p.y ?? 0)
-          .curve(curveMonotoneX)
-          .digits(1)(pixels);
+  const areaPath = area<{ x: number; y: number | null }>()
+    .defined((p) => p.y !== null)
+    .x((p) => p.x)
+    .y0(box.y + box.height - 1)
+    .y1((p) => p.y ?? 0)
+    .curve(curveMonotoneX)
+    .digits(1)(pixels);
   const linePath = line<{ x: number; y: number | null }>()
     .defined((p) => p.y !== null)
     .x((p) => p.x)
@@ -765,16 +685,4 @@ export function sparklineMarkup(spec: SparklineSpec, box: Box): string {
       : "",
     `<circle cx="${n(xOf(end.i))}" cy="${n(yOf(end.v))}" r="5" fill="${color}" fill-opacity="0.2" /><circle cx="${n(xOf(end.i))}" cy="${n(yOf(end.v))}" r="2.5" fill="${color}" />`,
   ].join("");
-}
-
-// Tiny, axis-free trend line: gradient area, monotone line, end dot. For a
-// standalone image where a full chart would be noise.
-export function sparkline(spec: SparklineSpec, opts?: Size): string {
-  const width = opts?.width ?? 160;
-  const height = opts?.height ?? 40;
-  return svgDocument(
-    width,
-    height,
-    sparklineMarkup(spec, { x: 0, y: 0, width, height }),
-  );
 }

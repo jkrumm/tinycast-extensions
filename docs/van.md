@@ -102,8 +102,7 @@ State is files in
 `~/.local/state/van-sampler/` (`VAN_SAMPLER_DIR`) shared with the view
 (`van/store.ts`, atomic tmp+rename): `sampler.json` (daemon), `paused`
 (view's flag), `van-history.json` (72 h ring, both append),
-`victron-history.json` (cache, both); the view migrates the old LocalStorage
-keys once on open (`van/legacy.ts`). The capture/trend logs stay in
+`victron-history.json` (cache, both). The capture/trend logs stay in
 Tinycast's support dir (`VAN_SUPPORT_DIR`). The helper path is
 `VAN_BLE_BIN` (set by the plist). Each run is
 the same **live read only** as an open (Ective frame + Victron Instant
@@ -160,9 +159,8 @@ only up to 30 readings, then one per 2 h plus the latest.
 
 **Victron on-device history** (`van-ble --victron-history`, key on stdin only to pick the charger;
 parsed by `van/victron-history.ts`; Van Power reads it through
-`runVictronAll()` in the same session as the trends, and no command calls the
-standalone `runVictronHistory()`): the charger's own 30 daily records over a
-**connected GATT session** — a different protocol from the advert. Sources:
+`runVictronAll()` in the same session as the trends): the charger's own 30 daily
+records over a **connected GATT session** — a different protocol from the advert. Sources:
 patlux/ve-smart-telemetry (decompiled VictronConnect, live-tested) + the
 BlueSolar HEX protocol PDF Rev 18 § History data. Service
 `306b0001-b081-4037-83dc-e59fcc3cdfd0`, chars `…0002` Control, `…0003`

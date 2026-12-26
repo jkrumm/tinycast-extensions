@@ -1,7 +1,7 @@
 // Public entry of the SVG chart library for Tinycast hero/tile images. The
 // implementation lives in `lib/chart/` (core: theme + plumbing, series: area /
-// line / sparkline, bars: bar charts + threshold bar, gauges: rings, glyphs,
-// tile); import from here. Reference: `.claude/skills/svg-charts/SKILL.md`.
+// line charts, bars: bar charts, cards: panel and stat cards, gauges: menu-bar
+// ring and dot, tile, hero rows); import from here. Reference: `.claude/skills/svg-charts/SKILL.md`.
 
 export {
   HERO_COL_WIDTH,
@@ -18,7 +18,7 @@ export {
 } from "./chart/core";
 export type { RaycastColor, Size } from "./chart/core";
 
-export { areaChart, lineChart, sparkline } from "./chart/series";
+export { areaChart, lineChart } from "./chart/series";
 export type {
   ChartMark,
   ReferenceLine,
@@ -27,13 +27,8 @@ export type {
   TimeSeries,
 } from "./chart/series";
 
-export { barChart, thresholdBar } from "./chart/bars";
-export type {
-  BarChartSpec,
-  BarItem,
-  BarSegment,
-  ThresholdBarSpec,
-} from "./chart/bars";
+export { barChart } from "./chart/bars";
+export type { BarChartSpec, BarItem } from "./chart/bars";
 
 export { statCards, statusPanel } from "./chart/cards";
 export type {
@@ -45,21 +40,5 @@ export type {
   StatTone,
 } from "./chart/cards";
 
-export {
-  batteryGlyph,
-  heroColumns,
-  heroRows,
-  menuBarDot,
-  menuBarRing,
-  ring,
-  ringGaugeRow,
-  signalBars,
-  tile,
-} from "./chart/gauges";
-export type {
-  BatteryGlyphSpec,
-  MenuBarRingSpec,
-  RingGaugeSpec,
-  SignalBarsSpec,
-  TileSpec,
-} from "./chart/gauges";
+export { heroRows, menuBarDot, menuBarRing, tile } from "./chart/gauges";
+export type { MenuBarRingSpec, TileSpec } from "./chart/gauges";

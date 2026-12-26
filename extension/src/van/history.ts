@@ -24,10 +24,6 @@ export function recentSamples(history: Sample[], now: number): Sample[] {
   return history.filter((s) => s.t >= now - HISTORY_WINDOW_MS && s.t <= now);
 }
 
-export function hasChartHistory(history: Sample[], now: number): boolean {
-  return recentSamples(history, now).length >= MIN_CHART_SAMPLES;
-}
-
 export interface Eta {
   direction: "full" | "empty";
   hours: number;

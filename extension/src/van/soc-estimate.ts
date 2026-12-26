@@ -147,13 +147,6 @@ export function coveredSpans(series: Series): Run[] {
 export const spansCover = (spans: Run[], from: number, to: number): boolean =>
   spans.some((r) => r.from <= from && r.to >= to);
 
-// How much of [from, to) the spans cover, in ms.
-export const spansOverlap = (spans: Run[], from: number, to: number): number =>
-  spans.reduce(
-    (ms, r) => ms + Math.max(0, Math.min(r.to, to) - Math.max(r.from, from)),
-    0,
-  );
-
 // ─── House load ─────────────────────────────────────────────────────────────
 
 const median = (values: number[]): number => {

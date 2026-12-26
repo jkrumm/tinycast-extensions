@@ -1,5 +1,5 @@
 // Live mutating actions against the real Netgear MR2100 — reconnect or
-// reboot-and-reconnect. NEVER run this from a test or an unattended script;
+// reboot. NEVER run this from a test or an unattended script;
 // per AGENTS.md § Safety it's only run manually, with the user's explicit
 // go-ahead, gated on NETGEAR_LIVE_ACTIONS=1 so it's never a side effect of
 // `make test` or a background agent loop.
@@ -14,9 +14,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { CurlNetgearHttp } from "./transport";
 import { NetgearClient } from "./client";
-import { KeychainSimPinStore } from "./pin-store";
-import { NetworksetupWifiRejoiner } from "./wifi";
-import { reconnect, rebootAndReconnect, SimPinRequiredError } from "./flows";
+import { reconnect } from "./flows";
 import { RouterStatus } from "./types";
 import { describeNetgearError } from "./errors";
 
@@ -77,33 +75,15 @@ async function main() {
     host,
     transport: new CurlNetgearHttp(jarPath),
   });
-  const pinStore = new KeychainSimPinStore();
 
   await client.login(password);
 
-  try {
-    const status =
-      action === "reconnect"
-        ? await reconnect({ client, onProgress: logProgress })
-        : await rebootAndReconnect({
-            client,
-            password,
-            pinStore,
-            wifi: new NetworksetupWifiRejoiner(),
-            onProgress: logProgress,
-          });
-    printSummary(status);
-  } catch (err) {
-    if (err instanceof SimPinRequiredError) {
-      logProgress(
-        "SIM PIN required — run the SIM PIN form in the Netgear command.",
-      );
-      printSummary(err.status);
-      process.exitCode = 1;
-      return;
-    }
-    throw err;
+  if (action === "reboot") {
+    await client.reboot();
+    logProgress("Reboot sent — the router is back in about 2 minutes.");
+    return;
   }
+  printSummary(await reconnect({ client, onProgress: logProgress }));
 }
 
 main().catch((err) => {

@@ -55,7 +55,7 @@ describe("refreshHome", () => {
   });
 
   it("keeps the cached doctor when doctor fails", async () => {
-    const doctor = { total: 3, unreachable: [], lowBattery: [] };
+    const doctor = { unreachable: [], lowBattery: [] };
     const store = memoryStore({
       scenes: [],
       doctor,
@@ -356,7 +356,7 @@ describe("refreshStatus + namiPresence", () => {
 });
 
 describe("loadMenuBar", () => {
-  const scenes = [{ id: "A1", name: "Chill", rooms: [], actionCount: 2 }];
+  const scenes = [{ id: "A1", name: "Chill", rooms: [] }];
   const freshHome: HomeCache = {
     scenes,
     doctor: null,

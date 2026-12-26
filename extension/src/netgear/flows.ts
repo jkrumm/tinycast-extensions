@@ -9,7 +9,7 @@
 import { NetgearClient, RequestNotSentError } from "./client";
 import { RouterStatus } from "./types";
 import { SimPinStore } from "./pin-store";
-import { WifiCredentials, WifiRejoiner } from "./wifi";
+import { WifiRejoiner } from "./wifi";
 import { WifiCredsStore } from "./wifi-creds-store";
 import { isRouterRejection, ROUTER_UNREACHABLE_MESSAGE } from "./errors";
 
@@ -41,40 +41,12 @@ const CONNECT_TIMEOUT_MS = 60_000;
 // Measured live (2026-10-04): ~4s off, ~4s back on.
 const DATA_OFF_TIMEOUT_MS = 10_000;
 const DATA_ON_TIMEOUT_MS = 15_000;
-const REBOOT_DOWN_TIMEOUT_MS = 45_000;
-const REBOOT_UP_TIMEOUT_MS = 4 * 60_000;
-const SIM_SETTLE_TIMEOUT_MS = 30_000;
 const POST_REBOOT_CONNECT_CHECK_MS = 20_000;
 const POST_REBOOT_CONNECT_TIMEOUT_MS = 90_000;
-// The router needs ~60s to boot; start nudging the Mac's Wi-Fi after 30s
-// of unreachability, then retry every 20s.
-const REJOIN_AFTER_MS = 30_000;
-const REJOIN_EVERY_MS = 20_000;
-// ensureRouterReachable's own, single-shot rejoin: one attempt, then poll for
-// up to this long before giving up (no periodic re-rejoin like the reboot
-// flow above — a router that isn't down for a reboot should reassociate
-// quickly or not at all).
+// ensureRouterReachable's single-shot rejoin: one attempt, then poll for up to
+// this long before giving up (a router that isn't down for a reboot should
+// reassociate quickly or not at all).
 const REJOIN_REACHABLE_TIMEOUT_MS = 20_000;
-
-// sim.status values the router settles on — anything else (seen briefly
-// right after a reboot) is treated as transitional.
-const TERMINAL_SIM_STATES = new Set([
-  "Ready",
-  "Locked",
-  "Blocked",
-  "NotPresent",
-  "InvalidCard",
-  "Failure",
-  "Rejected",
-  "MepLocked",
-]);
-
-export class SimPinRequiredError extends Error {
-  constructor(public readonly status: RouterStatus) {
-    super("SIM PIN required to finish reconnecting after reboot.");
-    this.name = "SimPinRequiredError";
-  }
-}
 
 // Never enter a stored PIN on the last remaining attempt — a wrong guess at
 // retry 1 would burn the SIM to PUK-required with no chance to confirm the
@@ -154,59 +126,23 @@ async function pollUntil(opts: {
   throw lastError;
 }
 
-// Polls until `getModel()` throws (the router has gone down for its
-// reboot), or gives up after `timeoutMs` and lets the caller proceed anyway
-// — some firmware states never observably "go down" before coming back up.
-async function pollUntilUnreachable(opts: {
-  client: NetgearClient;
-  sleep: Sleep;
-  now: Now;
-  timeoutMs: number;
-  intervalMs?: number;
-}): Promise<void> {
-  const { client, sleep, now, timeoutMs, intervalMs = POLL_INTERVAL_MS } = opts;
-  const deadline = now() + timeoutMs;
-  while (now() < deadline) {
-    try {
-      await client.getModel();
-    } catch {
-      return;
-    }
-    await sleep(intervalMs);
-  }
-}
-
-// Polls until `getModel()` succeeds again — transport errors are expected
-// throughout the reboot and are swallowed, not rethrown.
+// Polls until `getModel()` succeeds again — transport errors are expected while
+// the router is off the LAN and are swallowed, not rethrown.
 async function pollUntilReachable(opts: {
   client: NetgearClient;
   sleep: Sleep;
   now: Now;
   timeoutMs: number;
   intervalMs?: number;
-  rejoin?: () => Promise<void>;
 }): Promise<boolean> {
-  const {
-    client,
-    sleep,
-    now,
-    timeoutMs,
-    intervalMs = POLL_INTERVAL_MS,
-    rejoin,
-  } = opts;
-  const start = now();
-  const deadline = start + timeoutMs;
-  let nextRejoinAt = start + REJOIN_AFTER_MS;
+  const { client, sleep, now, timeoutMs, intervalMs = POLL_INTERVAL_MS } = opts;
+  const deadline = now() + timeoutMs;
   while (now() < deadline) {
     try {
       await client.getModel();
       return true;
     } catch {
-      // Expected while the router is rebooting — keep polling.
-    }
-    if (rejoin && now() >= nextRejoinAt) {
-      await rejoin();
-      nextRejoinAt = now() + REJOIN_EVERY_MS;
+      // Expected while the router is unreachable — keep polling.
     }
     await sleep(intervalMs);
   }
@@ -709,134 +645,6 @@ export async function ensureConnected(
       `Timed out waiting to connect (last state: ${status.connection}).`,
     );
   }
-  return status;
-}
-
-export interface RebootAndReconnectOptions {
-  client: NetgearClient;
-  password: string;
-  pinStore: SimPinStore;
-  // Rejoins the Mac to the router's Wi-Fi while it is unreachable — without
-  // it the Mac may stay off the LAN and the flow can't finish.
-  wifi?: WifiRejoiner;
-  // Fallback source for the Wi-Fi credentials when reading them live from
-  // the router (below) fails or the model doesn't carry them for some
-  // reason — the credentials this Mac last saw from an earlier Admin
-  // session (see wifi-creds-store.ts).
-  credsStore?: WifiCredsStore;
-  onProgress?: ProgressCallback;
-  sleep?: Sleep;
-  now?: Now;
-}
-
-// Reboot → wait for the router to drop off the LAN → wait for it to come
-// back → log in again (the reboot invalidates the session) → wait for the
-// SIM state to settle → auto-unlock if a PIN is saved for that SIM
-// (otherwise throw SimPinRequiredError so the caller can prompt) → make
-// sure the mobile connection is up. These are device polls, not agent
-// turns, so the multi-minute worst case is expected, not a bug.
-export async function rebootAndReconnect(
-  opts: RebootAndReconnectOptions,
-): Promise<RouterStatus> {
-  const {
-    client,
-    password,
-    pinStore,
-    wifi,
-    credsStore,
-    onProgress = () => {},
-    sleep = defaultSleep,
-    now = defaultNow,
-  } = opts;
-
-  // Captured before the reboot — afterwards the Mac may not reach the
-  // router at all, and a Locked SIM hides its ICCID.
-  const preRebootIccid = (await client.getStatus()).iccid;
-  let creds: WifiCredentials | null = wifi
-    ? await client.getWifiCredentials().catch(() => null)
-    : null;
-  if (!creds && wifi && credsStore) creds = await credsStore.get();
-  const rejoin =
-    wifi && creds
-      ? async () => {
-          onProgress(`Rejoining Wi-Fi "${creds.ssid}"…`);
-          await wifi.rejoin(creds).catch(() => false);
-        }
-      : undefined;
-
-  onProgress("Rebooting router…");
-  await client.reboot();
-
-  onProgress("Waiting for the router to go down…");
-  await pollUntilUnreachable({
-    client,
-    sleep,
-    now,
-    timeoutMs: REBOOT_DOWN_TIMEOUT_MS,
-  });
-
-  onProgress("Waiting for the router to come back…");
-  const reachable = await pollUntilReachable({
-    client,
-    sleep,
-    now,
-    timeoutMs: REBOOT_UP_TIMEOUT_MS,
-    rejoin,
-  });
-  if (!reachable) {
-    throw new Error("Router did not come back within 4 minutes after reboot.");
-  }
-
-  onProgress("Logging in…");
-  await client.login(password);
-
-  onProgress("Waiting for the SIM state to settle…");
-  let status = await pollUntil({
-    client,
-    sleep,
-    now,
-    timeoutMs: SIM_SETTLE_TIMEOUT_MS,
-    isDone: (s) => TERMINAL_SIM_STATES.has(s.simStatus),
-  });
-
-  if (status.simStatus === "Locked") {
-    onProgress("SIM is locked — attempting auto-unlock…");
-    const unlocked = await autoUnlockIfPossible({
-      client,
-      pinStore,
-      status,
-      knownIccid: preRebootIccid,
-      onProgress,
-      sleep,
-      now,
-    });
-    if (!unlocked) throw new SimPinRequiredError(status);
-    status = unlocked;
-  }
-
-  if (status.connection !== "Connected") {
-    status = await pollUntil({
-      client,
-      sleep,
-      now,
-      timeoutMs: POST_REBOOT_CONNECT_CHECK_MS,
-      isDone: (s) => s.connection === "Connected",
-    });
-  }
-
-  if (status.connection !== "Connected") {
-    onProgress("Connecting…");
-    await client.connect();
-    status = await pollUntil({
-      client,
-      sleep,
-      now,
-      timeoutMs: POST_REBOOT_CONNECT_TIMEOUT_MS,
-      isDone: (s) => s.connection === "Connected",
-    });
-  }
-
-  onProgress("Router is back up.");
   return status;
 }
 

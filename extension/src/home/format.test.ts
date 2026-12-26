@@ -18,7 +18,6 @@ import {
 import { Climate, Doctor, HomeStatus } from "./types";
 
 const doctor: Doctor = {
-  total: 28,
   unreachable: [
     { name: "Bildschirm", room: "Wohnzimmer", manufacturer: "Meross" },
   ],
@@ -64,12 +63,12 @@ describe("friendlyError", () => {
 
 describe("sceneSubtitle + tileStatus", () => {
   it("joins rooms", () => {
-    expect(
-      sceneSubtitle({ id: "1", name: "x", rooms: ["A", "B"], actionCount: 1 }),
-    ).toBe("A, B");
+    expect(sceneSubtitle({ id: "1", name: "x", rooms: ["A", "B"] })).toBe(
+      "A, B",
+    );
   });
   it("prefers attention over the scene count", () => {
-    const scenes = [{ id: "1", name: "x", rooms: [], actionCount: 1 }];
+    const scenes = [{ id: "1", name: "x", rooms: [] }];
     expect(tileStatus(null, null)).toBe("No scenes yet");
     expect(tileStatus(scenes, null)).toBe("1 scenes");
     expect(tileStatus(scenes, doctor)).toBe("3 need attention");

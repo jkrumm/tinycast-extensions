@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { NetgearClient, parseStatus } from "./client";
 import { NetgearHttpResponse, RouterModel, RouterStatus } from "./types";
-import { WifiCredentials, WifiRejoiner } from "./wifi";
 import {
   shouldAutoEnterPin,
   resolveAutoUnlockPin,
@@ -9,7 +8,6 @@ import {
   unlockSim,
   reconnect,
   ensureConnected,
-  rebootAndReconnect,
   ensureRouterReachable,
   toggleData,
   unlockAndConnect,
@@ -17,7 +15,6 @@ import {
   changePin,
   ignoreWhileRunning,
   ConnectAfterUnlockError,
-  SimPinRequiredError,
   NO_SERVICE_ERROR_MESSAGE,
 } from "./flows";
 import { ROUTER_UNREACHABLE_MESSAGE, describeNetgearError } from "./errors";
@@ -517,162 +514,6 @@ describe("no mobile network (limited service)", () => {
     expect(describeNetgearError(new Error(NO_SERVICE_ERROR_MESSAGE))).toBe(
       NO_SERVICE_ERROR_MESSAGE,
     );
-  });
-});
-
-describe("rebootAndReconnect", () => {
-  it("survives an unreachable phase, auto-unlocks the SIM, and reconnects", async () => {
-    const preReboot = buildModel({ connection: "Connected" });
-    const postReboot = buildModel({ connection: "Disconnected" });
-    const lockedAfterLogin = buildModel({
-      connection: "Disconnected",
-      sim: {
-        status: "Locked",
-        pin: { mode: "Enabled", retry: 3 },
-        puk: { retry: 10 },
-        iccid: ICCID,
-      },
-    });
-    const readyAfterUnlock = buildModel({
-      connection: "Disconnected",
-      sim: {
-        status: "Ready",
-        pin: { mode: "Enabled", retry: 3 },
-        puk: { retry: 10 },
-        iccid: ICCID,
-      },
-    });
-    const connectedFinal = buildModel({
-      connection: "Connected",
-      sim: {
-        status: "Ready",
-        pin: { mode: "Enabled", retry: 3 },
-        puk: { retry: 10 },
-        iccid: ICCID,
-      },
-    });
-
-    const transport = new ScriptedNetgearHttp([
-      preReboot, // pre-reboot ICCID capture
-      preReboot, // 0: reboot() token fetch
-      new Error("ECONNREFUSED"), // 1: pollUntilUnreachable — goes down
-      new Error("ECONNREFUSED"), // 2: pollUntilReachable attempt 1 — still down
-      postReboot, // 3: pollUntilReachable attempt 2 — back up
-      postReboot, // 4: login() token fetch
-      lockedAfterLogin, // 5: login()'s getStatus
-      lockedAfterLogin, // 6: SIM-settle poll — Locked is terminal, done
-      lockedAfterLogin, // 7: unlockSim's "before" getStatus
-      lockedAfterLogin, // 8: enterSimPin() token fetch
-      readyAfterUnlock, // 9: unlockSim's pollUntil(Ready) — done
-      readyAfterUnlock, // 10: post-unlock ≤20s Connected check — still Disconnected
-      readyAfterUnlock, // 11: connect() token fetch
-      connectedFinal, // 12: final pollUntil(Connected) — done
-    ]);
-    const client = new NetgearClient({ host: "http://192.168.1.1", transport });
-    const pinStore = new FakePinStore({ [ICCID]: "4321" });
-    const progress: string[] = [];
-    // A 20s step matches the ≤20s "is it already connected" check exactly,
-    // so that phase resolves after its one scripted (still-Disconnected)
-    // reading instead of looping — see the derivation in the PR/brief.
-    const clock = fakeClock(20_000);
-
-    const status = await rebootAndReconnect({
-      client,
-      password: "s3cr3t",
-      pinStore,
-      onProgress: (m) => progress.push(m),
-      sleep: clock.sleep,
-      now: clock.now,
-    });
-
-    expect(status.connection).toBe("Connected");
-    expect(status.simStatus).toBe("Ready");
-    expect(progress).toContain("Rebooting router…");
-    expect(progress.some((m) => m.includes("auto-unlock"))).toBe(true);
-  });
-
-  it("throws SimPinRequiredError when no PIN is saved for a locked SIM", async () => {
-    const preReboot = buildModel({ connection: "Connected" });
-    const postReboot = buildModel({ connection: "Disconnected" });
-    const lockedAfterLogin = buildModel({
-      connection: "Disconnected",
-      sim: {
-        status: "Locked",
-        pin: { mode: "Enabled", retry: 3 },
-        puk: { retry: 10 },
-        iccid: ICCID,
-      },
-    });
-
-    const transport = new ScriptedNetgearHttp([
-      preReboot,
-      preReboot,
-      new Error("ECONNREFUSED"),
-      new Error("ECONNREFUSED"),
-      postReboot,
-      postReboot,
-      lockedAfterLogin,
-      lockedAfterLogin,
-    ]);
-    const client = new NetgearClient({ host: "http://192.168.1.1", transport });
-    const pinStore = new FakePinStore(); // nothing saved
-    const clock = fakeClock(20_000);
-
-    await expect(
-      rebootAndReconnect({
-        client,
-        password: "s3cr3t",
-        pinStore,
-        sleep: clock.sleep,
-        now: clock.now,
-      }),
-    ).rejects.toBeInstanceOf(SimPinRequiredError);
-  });
-
-  it("rejoins the Mac to the router's Wi-Fi while the router stays unreachable", async () => {
-    const withWifi: RouterModel = {
-      ...buildModel({ connection: "Connected" }),
-      wifi: { SSID: "FakeNet", passPhrase: "fake-passphrase" },
-    };
-    const connected = buildModel({ connection: "Connected" });
-    const down = new Error("curl exited 7");
-
-    const transport = new ScriptedNetgearHttp([
-      withWifi, // pre-reboot ICCID capture
-      withWifi, // getWifiCredentials()
-      withWifi, // reboot() token fetch
-      down, // pollUntilUnreachable — goes down
-      ...Array.from({ length: 4 }, () => down), // Mac still off the LAN
-      connected, // back up
-      connected, // login() token fetch
-      connected, // login()'s getStatus
-      connected, // SIM settle — Ready + Connected, done
-    ]);
-    const client = new NetgearClient({ host: "http://192.168.1.1", transport });
-    const rejoins: WifiCredentials[] = [];
-    const wifi: WifiRejoiner = {
-      rejoin: async (creds) => {
-        rejoins.push(creds);
-        return true;
-      },
-    };
-    const clock = fakeClock(5_000);
-
-    const status = await rebootAndReconnect({
-      client,
-      password: "s3cr3t",
-      pinStore: new FakePinStore(),
-      wifi,
-      sleep: clock.sleep,
-      now: clock.now,
-    });
-
-    expect(status.connection).toBe("Connected");
-    expect(rejoins.length).toBeGreaterThanOrEqual(1);
-    expect(rejoins[0]).toEqual({
-      ssid: "FakeNet",
-      passphrase: "fake-passphrase",
-    });
   });
 });
 

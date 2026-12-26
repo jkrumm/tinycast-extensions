@@ -9,7 +9,6 @@
 
 import { hexToBytes } from "./parse";
 
-export const VICTRON_TOTAL_VREG = 0x104f;
 export const VICTRON_DAY_VREG_FIRST = 0x1050; // today; +N = N days ago
 export const VICTRON_DAY_VREG_LAST = 0x106e;
 

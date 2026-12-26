@@ -4,7 +4,6 @@ export interface Scene {
   id: string;
   name: string;
   rooms: string[];
-  actionCount: number;
 }
 
 export interface UnreachableAccessory {
@@ -21,7 +20,6 @@ export interface LowBatteryAccessory {
 
 // `home doctor --json`, narrowed to what the command shows.
 export interface Doctor {
-  total: number;
   unreachable: UnreachableAccessory[];
   lowBattery: LowBatteryAccessory[];
 }

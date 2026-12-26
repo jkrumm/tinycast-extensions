@@ -38,7 +38,6 @@ export interface RouterModel {
   wwanadv: {
     curBand: string;
     radioQuality: number;
-    rxLevel: number;
     txLevel: number;
     cellId?: number | string;
     MCC?: string;
@@ -48,8 +47,6 @@ export interface RouterModel {
   power: {
     battChargeLevel: number;
     charging: boolean;
-    batteryState: string;
-    batteryTemperature?: number; // °C
   };
   sim: {
     status: string;
@@ -91,7 +88,6 @@ export interface RouterModelSignalStrength {
   ecio?: number; // dB, 3G only
   rsrp?: number; // dBm, LTE reference signal power
   rsrq?: number; // dB, LTE reference signal quality
-  bars?: number; // the router's own 0-5 indicator
   sinr?: number; // dB, LTE signal-to-interference-plus-noise
 }
 
@@ -135,8 +131,6 @@ export interface RouterStatus {
   inactivityCause: string; // raw wwan.inactivityCause, "" if absent
   connectionText: string;
   operator: string;
-  // Raw wwan.currentNWserviceType, "" if absent.
-  serviceType: string;
   // Registered on a mobile network: a real service type and an operator name.
   // False on "LimitedService"/"NoService" — the router sees cells but isn't
   // allowed on any, so connecting, toggling or rebooting cannot help.
@@ -147,20 +141,17 @@ export interface RouterStatus {
   country: string; // "" if absent
   band: string;
   radioQuality: number; // %
-  rxLevel: number; // dBm
   txLevel: number; // dBm
   // Radio detail for the Signal Meter — null when the router doesn't report it.
   rsrp: number | null; // dBm
   rsrq: number | null; // dB
   sinr: number | null; // dB
   rssi: number | null; // dBm
-  bars: number | null; // router's own 0-5 indicator
   cellId: string | null;
   caSecondaryCells: number | null; // wwan.ca.SCCcount
   dataTransferredGB: number;
   battChargeLevel: number;
   charging: boolean;
-  batteryState: string;
   simStatus: string;
   simPinMode: string;
   simPinRetry: number;
@@ -168,7 +159,6 @@ export interface RouterStatus {
   connectedClients: number | null;
   connectedDevices: RouterConnectedDevice[];
   uptimeSeconds: number | null;
-  batteryTemperature: number | null; // °C
   smsReady: boolean;
   smsUnread: number;
   iccid: string; // "" if absent — unverified whether populated while Locked

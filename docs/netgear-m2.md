@@ -110,9 +110,8 @@ SIM's saved PIN.
 The router reports an **empty `sim.iccid` while the SIM is Locked**
 (verified live 2026-09-27), so `flows.ts`'s `resolveAutoUnlockPin()` finds
 the SIM's identity in this order: the status itself → an ICCID the caller
-knows is the same physical SIM (`rebootAndReconnect()` captures it before
-rebooting) → the last SIM seen unlocked (`netgear-sim-last-iccid`, written
-on every load), which is only a *fallback* guess. Guards on every automatic
+knows is the same physical SIM (the watchdog passes the reboot marker's) →
+the last SIM seen unlocked (`netgear-sim-last-iccid`, written on every load), which is only a *fallback* guess. Guards on every automatic
 attempt:
 
 - `sim.status` must be `"Locked"` — `"Blocked"` needs a PUK and is never
@@ -147,9 +146,7 @@ the SIM is Ready (60s at most), otherwise the form stays and names the status.
 
 On the `netgear` command's mount and after `Restart & Reconnect`, a
 successful unlock is followed by `ensureConnected()` (wait for the router's
-own autoconnect, then `connect()`; never disconnects first). When no PIN is
-usable, `rebootAndReconnect()` throws `SimPinRequiredError` and the UI pushes
-`EnterPinForm`.
+own autoconnect, then `connect()`; never disconnects first).
 
 `general.shutdown` casing is **not** a proven cause of refusals — the
 refusals below match the login toggle (§ Session and auth, item 3). The router's
@@ -171,21 +168,18 @@ that errno 1 body (`state.acceptedShutdownValues` changes that).
 
 After a reboot macOS did not auto-rejoin the router's Wi-Fi within 4 minutes
 (verified live 2026-09-27), and without the LAN link nothing can enter the
-PIN. `rebootAndReconnect()` therefore reads `wifi.SSID` + `wifi.passPhrase`
-from model.json (Admin role) **before** rebooting — macOS redacts the current
-SSID from unprivileged processes — and, after 30s of unreachability, runs
-`networksetup -setairportnetwork <wifi device> <ssid> <passphrase>` every
-20s (`netgear/wifi.ts`; no sudo; without the passphrase it fails with -3900
+PIN. The rejoin needs `wifi.SSID` + `wifi.passPhrase` from model.json (Admin
+role), read **before** the reboot — macOS redacts the current SSID from
+unprivileged processes — and runs
+`networksetup -setairportnetwork <wifi device> <ssid> <passphrase>`
+(`netgear/wifi.ts`; no sudo; without the passphrase it fails with -3900
 even for a saved network; exits 0 on failure, so the output is checked).
 Live run: reboot → back on the LAN after 2 rejoins → PIN → Connected, 97s.
-Every post-reboot status poll rides out transient transport errors until
-its deadline.
 
-The UI no longer runs this poll inside the view: `rebootAndReconnect()` (still
-used by `live-actions.ts`) needs the view's JS alive for minutes, and
-Tinycast kills it on close — 2026-10-03 15:32 a Restart & Reconnect logged
-"Rebooting router…" and never an outcome, leaving the UI action lock held
-until its TTL. **Restart & Reconnect** now only sends the reboot and records a
+Nothing waits for the router inside the view: that needs the view's JS alive for
+minutes, and Tinycast kills it on close — 2026-10-03 15:32 a Restart & Reconnect
+logged "Rebooting router…" and never an outcome, leaving the UI action lock held
+until its TTL. **Restart & Reconnect** only sends the reboot and records a
 **reboot marker** `{ at, source, iccid }` (`recordReboot` writes
 `reboot-marker.json`; the next tick folds it into `WatchdogState.reboot`) and toasts "Router
 restarting — reconnects automatically (~2 min)". The watchdog recovers from
@@ -466,8 +460,8 @@ there). Connect attempts, the watchdog's restart and two manual restarts all
 came back `LimitedService`, and the watchdog's "Router did not connect … check
 the SIM has data and the APN" plus its reboot escalation were pointless.
 
-- **`RouterStatus.registered`**: `serviceType` (`wwan.currentNWserviceType`,
-  "" when absent) is not `""`/`LimitedService`/`NoService` **and** the operator
+- **`RouterStatus.registered`**: `wwan.currentNWserviceType` ("" when absent)
+  is not `""`/`LimitedService`/`NoService` **and** the operator
   name is non-empty. A firmware that omits the field therefore reads as not
   registered.
 - **Rule** (`runTick`): router reachable, SIM `Ready`, `!registered` → no
@@ -639,7 +633,7 @@ later; not currently surfaced in the UI beyond `smsUnread`.
 | `wwan.connection` | raw connection state (Connected/Disconnected/Connecting/Disconnecting; anything else treated as transitional) |
 | `wwan.connectionText` | e.g. `"4G+"` |
 | `wwan.registerNetworkDisplay` | operator name (`""` when not registered) |
-| `wwan.currentNWserviceType` | network registration state (`serviceType`; `registered` derives from it). Seen: `LteService` (registered), `LimitedService` (cells seen, not allowed to register); `NoService` is treated the same |
+| `wwan.currentNWserviceType` | network registration state (`registered` derives from it). Seen: `LteService` (registered), `LimitedService` (cells seen, not allowed to register); `NoService` is treated the same |
 | `wwan.roaming` | registered on a roaming network right now (`currentlyRoaming`) |
 | `wwan.dataUsage.generic.dataTransferred` | bytes this billing cycle → GB |
 | `wwan.profile.default` | active APN profile id |
@@ -648,13 +642,12 @@ later; not currently surfaced in the UI beyond `smsUnread`.
 | `wwanadv.curBand` | e.g. `"LTE B7"` |
 | `wwanadv.MCC` / `wwanadv.MNC` / `wwanadv.country` | network identity, shown in the APN view header |
 | `wwanadv.radioQuality` | signal, 0-100% |
-| `wwanadv.rxLevel` / `wwanadv.txLevel` | dBm |
-| `wwan.signalStrength.{sinr,rsrp,rsrq,rssi,bars}` | live LTE radio measurements (`rscp`/`ecio` are 3G-only and read 0 on LTE) — `null` in `RouterStatus` when absent |
+| `wwanadv.txLevel` | dBm |
+| `wwan.signalStrength.{sinr,rsrp,rsrq,rssi}` | live LTE radio measurements (`rscp`/`ecio` are 3G-only and read 0 on LTE) — `null` in `RouterStatus` when absent |
 | `wwanadv.cellId` | serving cell id, shown as reported |
 | `wwan.ca.SCCcount` | carrier-aggregation secondary cells bonded to the primary |
 | `power.battChargeLevel` | 0-100% |
 | `power.charging` | bool |
-| `power.batteryState` | e.g. `"Normal"` |
 | `sim.status` | `Ready`/`Locked`/`Blocked`/`NotPresent`/`InvalidCard`/`Failure`/`Rejected`/`MepLocked` |
 | `sim.pin.mode`, `sim.pin.retry` | PIN state + retries left (3 when full) |
 | `sim.puk.retry` | PUK retries left (10 when full) |
@@ -765,8 +758,8 @@ gone on close.
 - `ensureRouterReachable()`'s single-rejoin-then-poll-20s shape and the
   watchdog's shortened per-tick timeouts (`scaledTimeouts()`) are unit-tested
   against a fake transport/clock only — not yet verified against the real
-  router dropping off and rejoining Wi-Fi live, unlike the reboot-time rejoin
-  loop above (verified 2026-09-27).
+  router dropping off and rejoining Wi-Fi live, unlike the rejoin after a
+  reboot (verified 2026-09-27).
 
 ## Soft-reset levers (measured live 2026-10-04, healthy connection)
 
