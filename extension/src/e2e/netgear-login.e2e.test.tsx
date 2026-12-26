@@ -10,7 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderCommand, waitFor } from "./render";
 import { FakeRouter, startFakeRouter } from "../netgear/fake-router";
 
-const fake = vi.hoisted(() => ({ url: "", jar: "" }));
+const fake = vi.hoisted(() => ({
+  url: "",
+  jar: "",
+  getPassword: async (): Promise<string | null> => "wrong",
+}));
 
 vi.mock("../netgear/internet-probe", () => ({
   probeInternet: async () => true,
@@ -30,7 +34,7 @@ vi.mock("../netgear/session", async () => {
         host: fake.url,
         transport: new CurlNetgearHttp(fake.jar),
       }),
-    getPassword: async () => "wrong",
+    getPassword: () => fake.getPassword(),
     pinStore: {
       get: async () => "1234",
       set: async () => {},
@@ -55,6 +59,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "netgear-login-"));
   fake.url = router.url;
   fake.jar = join(dir, "jar");
+  fake.getPassword = async () => "wrong";
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 });
 
@@ -82,6 +87,49 @@ describe("netgear command with a refused login", () => {
 
       expect(detail().markdown).toContain("**Router login failed");
       expect(detail().markdown).toContain("Guest session");
+      expect(
+        router.state.requests.filter((r) => "session.password" in r.fields),
+      ).toHaveLength(1);
+      renderer.unmount();
+    },
+  );
+
+  // The auto-unlock waits for the password while the next poll posts it: it
+  // gets its answer after that poll was refused, or while its POST is out.
+  it.each(["after the refusal", "during the poll's login"])(
+    "posts one password when the auto-unlock reads it %s",
+    async (when) => {
+      router.state.simStatus = "Locked";
+      let reads = 0;
+      let release = () => {};
+      fake.getPassword = () => {
+        reads += 1;
+        // 1: the first load, which finds no password. 2: the auto-unlock.
+        if (reads === 1) return Promise.resolve(null);
+        if (reads === 2) {
+          return new Promise((resolve) => {
+            release = () => resolve("wrong");
+          });
+        }
+        if (when === "during the poll's login") release();
+        return Promise.resolve("wrong");
+      };
+      const renderer = await renderCommand(<Netgear />);
+      const detail = () => renderer.root.findByType(Detail).props;
+      const loaded = () => waitFor(() => detail().isLoading === false);
+      await loaded();
+      await waitFor(() => reads === 2);
+
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+      });
+      await loaded();
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+
+      expect(detail().markdown).toContain("**Router login failed");
       expect(
         router.state.requests.filter((r) => "session.password" in r.fields),
       ).toHaveLength(1);

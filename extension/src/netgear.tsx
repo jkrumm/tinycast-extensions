@@ -25,7 +25,7 @@ import {
   wifiRejoiner,
   withAdmin,
 } from "./netgear/session";
-import { LoginRefusedError } from "./netgear/client";
+import { LoginRefusedError, NetgearClient } from "./netgear/client";
 import { probeInternet } from "./netgear/internet-probe";
 import {
   reconnect as reconnectFlow,
@@ -76,8 +76,29 @@ interface LoadedStatus {
 }
 
 // The router's refusal of the password, held while the view is open so that
-// neither the poll nor the auto-unlock posts it again.
-type Refusal = { current: string | null };
+// neither the poll nor the auto-unlock posts it again. `turn` is the last of
+// their logins.
+type Refusal = { current: string | null; turn: Promise<unknown> };
+
+// The poll and the auto-unlock log in one after the other, so a refusal is
+// recorded before the next one decides. null: refused before, nothing posted.
+function loginUnlessRefused(
+  refusal: Refusal,
+  client: NetgearClient,
+  password: string,
+): Promise<RouterStatus | null> {
+  const turn = refusal.turn.then(async () => {
+    if (refusal.current) return null;
+    try {
+      return await client.login(password);
+    } catch (e) {
+      if (e instanceof LoginRefusedError) refusal.current = e.message;
+      throw e;
+    }
+  });
+  refusal.turn = turn.catch(() => {});
+  return turn;
+}
 
 async function readStatus(refusal: Refusal): Promise<RouterStatus> {
   const client = await getClient();
@@ -85,17 +106,18 @@ async function readStatus(refusal: Refusal): Promise<RouterStatus> {
   if (status.userRole === "Admin") refusal.current = null;
   else if (!refusal.current) {
     const password = await getPassword({ toast: false });
-    // Read again: another read may have been refused while this one waited.
-    if (password && !refusal.current) {
+    if (password) {
       try {
-        status = await client.login(password);
-        // Best-effort, every time this command elevates to Admin — so the Mac
-        // learns the router's own Wi-Fi well before it's ever needed to
-        // self-heal (see netgear/wifi-creds-store.ts).
-        await captureWifiCredentials({ client, store: wifiCredsStore });
+        const admin = await loginUnlessRefused(refusal, client, password);
+        if (admin) {
+          status = admin;
+          // Best-effort, every time this command elevates to Admin — so the
+          // Mac learns the router's own Wi-Fi well before it's ever needed to
+          // self-heal (see netgear/wifi-creds-store.ts).
+          await captureWifiCredentials({ client, store: wifiCredsStore });
+        }
       } catch (e) {
         if (!(e instanceof LoginRefusedError)) throw e;
-        refusal.current = e.message;
       }
     }
   }
@@ -130,13 +152,13 @@ async function handleToggleWatchdog(
 }
 
 export default function Netgear() {
-  const refusal = useRef<string | null>(null);
+  const refusal = useRef<Refusal>({ current: null, turn: Promise.resolve() });
   const {
     data: statusStamped,
     isLoading,
     error,
     revalidate,
-  } = useCachedPromise(() => stamped(() => loadStatus(refusal)), [], {
+  } = useCachedPromise(() => stamped(() => loadStatus(refusal.current)), [], {
     keepPreviousData: true,
     // The freshness banner below already covers a failed refresh — a second,
     // generic failure toast on top of it would be redundant noise.
@@ -187,12 +209,13 @@ export default function Netgear() {
   useEffect(() => {
     if (!status || isLoading || error || autoUnlockRan.current) return;
     autoUnlockRan.current = true;
-    if (status.simStatus !== "Locked" || refusal.current) return;
+    if (status.simStatus !== "Locked" || refusal.current.current) return;
 
     (async () => {
       if (!(await resolveAutoUnlockPin({ status, pinStore }))) return;
       const password = await getPassword({ toast: false });
-      if (!password) return;
+      // Checked again: a poll may have been refused while these waited.
+      if (!password || refusal.current.current) return;
 
       const toast = await showToast({
         style: Toast.Style.Animated,
@@ -209,7 +232,11 @@ export default function Netgear() {
       logAuto("start", "");
       try {
         const client = await getClient();
-        await client.login(password);
+        if (!(await loginUnlessRefused(refusal.current, client, password))) {
+          toast.hide();
+          logAuto("ok", "Router password refused, nothing posted");
+          return;
+        }
         const onProgress = (m: string) => {
           toast.message = m;
           logAuto("step", m);
@@ -231,7 +258,6 @@ export default function Netgear() {
         logAuto("ok", "SIM unlocked");
         revalidate();
       } catch (e) {
-        if (e instanceof LoginRefusedError) refusal.current = e.message;
         toast.style = Toast.Style.Failure;
         toast.title = "Auto-unlock failed";
         toast.message = describeNetgearError(e);
