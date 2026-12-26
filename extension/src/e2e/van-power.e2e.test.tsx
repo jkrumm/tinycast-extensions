@@ -158,14 +158,18 @@ describe("van power command", () => {
       order.push("history:start");
       return fixtureVictronAll(Date.now());
     });
-    const rendering = open();
+    // Not `open()`: left running beside `waitFor`, its `act()` overlaps this
+    // one's, the render never settles and every later test fails with it.
+    const renderer = await renderCommand(<VanPower />);
     await waitFor(() => order.includes("live:start"));
     await new Promise((r) => setTimeout(r, 30));
     expect(order).toEqual(["live:start"]); // history waits
     await act(async () => {
       finishLive({ helper: HELPER_FULL, keyMissing: false });
     });
-    await rendering;
+    await waitFor(
+      () => renderer.root.findByType(Detail).props.isLoading === false,
+    );
     expect(order).toEqual(["live:start", "live:end", "history:start"]);
   });
 
