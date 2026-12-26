@@ -173,6 +173,30 @@ struct VictronPick {
     }
 }
 
+// The same choice for the history session, which needs a device to connect to: a charger our key
+// does not open is connected only when the scan ends without ours.
+struct ChargerPick<Device> {
+    private(set) var chosen: Device?
+    private var fallback: Device?
+
+    // Both return the device to connect to, at most one over the whole scan.
+    mutating func offer(_ device: Device, keyMismatch: Bool) -> Device? {
+        guard chosen == nil else { return nil }
+        if !keyMismatch {
+            chosen = device
+            return chosen
+        }
+        if fallback == nil { fallback = device }
+        return nil
+    }
+
+    mutating func scanEnded() -> Device? {
+        guard chosen == nil else { return nil }
+        chosen = fallback
+        return chosen
+    }
+}
+
 // An `NWJ` name is the battery and is taken at once. FFE0 alone is a service many devices show, so
 // the first such device is only held until the scan ends without an `NWJ`.
 struct BatteryPick<Device> {
@@ -449,7 +473,9 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
 
     private var central: CBCentralManager!
     private var phase = Phase.scanning
-    private var errors = [String]()
+    private var errors: [String]
+    private let victronKey: [UInt8]?
+    private var chargerPick = ChargerPick<CBPeripheral>()
     private var peripheral: CBPeripheral?
     private var control: CBCharacteristic?
     private var lastData: CBCharacteristic?
@@ -487,9 +513,11 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
     private let reportHistory: Bool  // `--victron-all`: always carries a `victronHistory` key (null when skipped)
 
     init(
-        probe: [VictronProbeTarget] = [], trends: Bool = false, all: Bool = false,
+        victronKey: [UInt8]?, errors: [String], probe: [VictronProbeTarget] = [], trends: Bool = false, all: Bool = false,
         once: (UInt8, UInt32, UInt8)? = nil, sinceMs: Int64? = nil, skipHistory: Bool = false
     ) {
+        self.victronKey = victronKey
+        self.errors = errors
         self.probe = probe
         self.sinceMs = sinceMs
         self.reportHistory = all
@@ -519,8 +547,11 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
                 withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
             after(historyScanSeconds) { [self] in
                 guard phase == .scanning else { return }
-                central.stopScan()
-                finish("victron-not-found")
+                guard let fallback = chargerPick.scanEnded() else {
+                    central.stopScan()
+                    return finish("victron-not-found")
+                }
+                connect(fallback)
             }
         case .unauthorized:
             finish("bluetooth-unauthorized")
@@ -539,8 +570,14 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
     ) {
         guard phase == .scanning,
             let manufacturer = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
-            parseVictron(manufacturer: [UInt8](manufacturer), name: nil, rssi: 0, key: nil) != nil
+            let readout = parseVictron(
+                manufacturer: [UInt8](manufacturer), name: nil, rssi: 0, key: victronKey),
+            let charger = chargerPick.offer(peripheral, keyMismatch: readout.keyMismatch)
         else { return }
+        connect(charger)
+    }
+
+    private func connect(_ peripheral: CBPeripheral) {
         central.stopScan()
         phase = .connecting
         self.peripheral = peripheral  // CoreBluetooth does not retain it
@@ -1095,6 +1132,25 @@ func devicePickSelftest(manufacturer: [UInt8], key: [UInt8], wrongKey: [UInt8]) 
         unnamed.offer("second", name: nil, services: [batteryService]) == nil,
         unnamed.scanEnded() == "first", unnamed.chosen == "first"
     else { return "only FFE0" }
+
+    var session = ChargerPick<String>()
+    guard session.offer("theirs", keyMismatch: theirs.keyMismatch) == nil,
+        session.offer("ours", keyMismatch: ours.keyMismatch) == "ours",
+        session.offer("later", keyMismatch: false) == nil,
+        session.scanEnded() == nil, session.chosen == "ours"
+    else { return "history: mismatch then match" }
+
+    var neighbours = ChargerPick<String>()
+    guard neighbours.offer("first", keyMismatch: true) == nil,
+        neighbours.offer("second", keyMismatch: true) == nil,
+        neighbours.scanEnded() == "first", neighbours.chosen == "first"
+    else { return "history: only a mismatch" }
+
+    let keyless = parseVictron(manufacturer: manufacturer, name: nil, rssi: 0, key: nil)
+    var unkeyed = ChargerPick<String>()
+    guard unkeyed.offer("first", keyMismatch: keyless?.keyMismatch ?? true) == "first" else {
+        return "history: no key takes the first"
+    }
     return nil
 }
 
@@ -1601,13 +1657,28 @@ if CommandLine.arguments.contains("--selftest") {
     exit(0)
 }
 
+// Every mode below takes the optional Victron key on stdin.
+var startupErrors = [String]()
+var key: [UInt8]?
+if isatty(STDIN_FILENO) == 0 {
+    let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    if !input.isEmpty {
+        if input.count == 32, let bytes = hexDecode(input) {
+            key = bytes
+        } else {
+            startupErrors.append("victron-key-invalid")
+        }
+    }
+}
+
 if let flag = CommandLine.arguments.firstIndex(of: "--victron-probe") {
     guard flag + 1 < CommandLine.arguments.count, let targets = victronParseProbe(CommandLine.arguments[flag + 1])
     else {
         print("usage: van-ble --victron-probe 0xEC5D,0xEC5A[,0:0x0100] (instance 3 default; 0x1030 refused)")
         exit(2)
     }
-    let reader = HistoryReader(probe: targets)
+    let reader = HistoryReader(victronKey: key, errors: startupErrors, probe: targets)
     withExtendedLifetime(reader) { RunLoop.main.run() }
 }
 
@@ -1624,7 +1695,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--victron-trends") {
         }
         once = (trend, ref, n)
     }
-    let reader = HistoryReader(trends: true, once: once)
+    let reader = HistoryReader(victronKey: key, errors: startupErrors, trends: true, once: once)
     withExtendedLifetime(reader) { RunLoop.main.run() }
 }
 
@@ -1640,27 +1711,15 @@ if CommandLine.arguments.contains("--victron-all") {
         }
         sinceMs = value
     }
-    let reader = HistoryReader(all: true, sinceMs: sinceMs, skipHistory: CommandLine.arguments.contains("--skip-history"))
+    let reader = HistoryReader(
+        victronKey: key, errors: startupErrors, all: true, sinceMs: sinceMs,
+        skipHistory: CommandLine.arguments.contains("--skip-history"))
     withExtendedLifetime(reader) { RunLoop.main.run() }
 }
 
 if CommandLine.arguments.contains("--victron-history") {
-    let history = HistoryReader()
+    let history = HistoryReader(victronKey: key, errors: startupErrors)
     withExtendedLifetime(history) { RunLoop.main.run() }
-}
-
-var startupErrors = [String]()
-var key: [UInt8]?
-if isatty(STDIN_FILENO) == 0 {
-    let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    if !input.isEmpty {
-        if input.count == 32, let bytes = hexDecode(input) {
-            key = bytes
-        } else {
-            startupErrors.append("victron-key-invalid")
-        }
-    }
 }
 
 let reader = Reader(victronKey: key, errors: startupErrors)

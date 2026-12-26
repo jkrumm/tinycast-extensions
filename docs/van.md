@@ -74,7 +74,10 @@ record `0x10`, readout type `0x01` = solar charger), AES-128-CTR with the
 little-endian counter block from the IV, key-check byte = key[0]. Needs the
 per-device Instant Readout key (`victronKey`). A charger that key does not
 open (a neighbour's) does not end the search: it is reported only when no
-matching one was heard by the end of the scan.
+matching one was heard by the end of the scan. The connected history session
+picks the same way: it gets the key on stdin, connects the first charger the
+key opens at once, and otherwise the first one heard when the scan ends (with
+no key: the first one heard, at once).
 
 ## Readings
 
@@ -155,7 +158,7 @@ only up to 30 readings, then one per 2 h plus the latest.
 
 ## Victron on-device history
 
-**Victron on-device history** (`van-ble --victron-history`, no stdin/key;
+**Victron on-device history** (`van-ble --victron-history`, key on stdin only to pick the charger;
 parsed by `van/victron-history.ts`; Van Power reads it through
 `runVictronAll()` in the same session as the trends, and no command calls the
 standalone `runVictronHistory()`): the charger's own 30 daily records over a

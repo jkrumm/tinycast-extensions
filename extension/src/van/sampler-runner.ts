@@ -50,7 +50,7 @@ async function topUpTrends(opts: {
   await saveSamplerState(attempting);
   let reason: string | null;
   try {
-    reason = (await loadVictronHistory(now)).reason;
+    reason = (await loadVictronHistory(now, { unattended: true })).reason;
   } catch (e) {
     reason = e instanceof Error ? e.message : String(e);
   }

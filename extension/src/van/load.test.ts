@@ -74,7 +74,11 @@ describe("loadVictronHistory", () => {
     const all = fixtureVictronAll(NOW);
     runMock.mockResolvedValue(all);
     const first = await loadVictronHistory(NOW);
-    expect(runMock).toHaveBeenCalledWith({ sinceMs: undefined, history: true });
+    expect(runMock).toHaveBeenCalledWith({
+      sinceMs: undefined,
+      history: true,
+      unattended: false,
+    });
     expect(first.error).toBeNull();
     expect(first.history).toEqual(all.history);
     expect(first.trends!.trends.map((t) => t.vreg).sort()).toEqual([
@@ -113,6 +117,7 @@ describe("loadVictronHistory", () => {
         lastT(first.trends, 0xed8d),
       ),
       history: false,
+      unattended: false,
     });
     expect(count(second.trends, 0xec8a)).toBeGreaterThan(before - 20);
     expect(lastT(second.trends, 0xec8a)).toBeGreaterThan(
@@ -207,6 +212,7 @@ describe("loadVictronHistory", () => {
     expect(runMock).toHaveBeenLastCalledWith({
       sinceMs: undefined,
       history: false,
+      unattended: false,
     });
   });
 
@@ -270,6 +276,7 @@ describe("loadVictronHistory", () => {
     expect(runMock).toHaveBeenLastCalledWith({
       sinceMs: undefined,
       history: true,
+      unattended: false,
     });
 
     seedCacheFile("{not json");
@@ -277,6 +284,7 @@ describe("loadVictronHistory", () => {
     expect(runMock).toHaveBeenLastCalledWith({
       sinceMs: undefined,
       history: true,
+      unattended: false,
     });
     expect(compactTrends(null)).toBeNull();
   });

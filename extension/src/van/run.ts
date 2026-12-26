@@ -127,17 +127,38 @@ export async function readVan(opts: { unattended?: boolean } = {}): Promise<{
   return { helper: await runHelper(key), keyMissing: key === null };
 }
 
+export interface SessionOptions {
+  unattended?: boolean; // the background sampler: Keychain only, as in readVan
+}
+
+// A connected session takes the key too, to pick this van's charger over a
+// neighbour's.
+async function spawnSession<T>({
+  unattended = false,
+  ...run
+}: SessionOptions & {
+  args: string[];
+  parse: (stdout: string) => T;
+  killAfterMs: number;
+}): Promise<T> {
+  const key = await resolveVictronKey(unattended);
+  return spawnHelper({ ...run, input: key ?? undefined });
+}
+
 // Longest legitimate helper run: scan 10 s + connect 15 s + pairing 60 s +
 // 45 s of reads; 150 s is only the hang guard.
 const VICTRON_HISTORY_KILL_MS = 150_000;
 
 // The Victron's own 30-day daily history over a connected GATT session
 // (`van-ble --victron-history`, read-only by the helper's write allowlist).
-// Needs no key. Slow (10–45 s, up to ~2 min on the first run while macOS shows
+// The key only picks the charger (without it: the first heard). Slow (10–45 s, up to ~2 min on the first run while macOS shows
 // its pairing dialog) and exclusive — the phone app must not be connected — so
 // callers run it on demand, never on every open.
-export function runVictronHistory(): Promise<VictronHistory> {
-  return spawnHelper({
+export function runVictronHistory(
+  opts: SessionOptions = {},
+): Promise<VictronHistory> {
+  return spawnSession({
+    ...opts,
     args: ["--victron-history"],
     parse: (stdout) => parseHistoryOutput(stdout),
     killAfterMs: VICTRON_HISTORY_KILL_MS,
@@ -148,8 +169,11 @@ export function runVictronHistory(): Promise<VictronHistory> {
 // connected GATT session (`van-ble --victron-trends`, ~10 s). The helper sends
 // the one extra write VictronConnect itself uses for trends (see AGENTS.md
 // Safety); like the history it is exclusive, so callers run it on demand.
-export function runVictronTrends(): Promise<VictronTrendsResult> {
-  return spawnHelper({
+export function runVictronTrends(
+  opts: SessionOptions = {},
+): Promise<VictronTrendsResult> {
+  return spawnSession({
+    ...opts,
     args: ["--victron-trends"],
     parse: (stdout) => parseTrendsOutput(stdout),
     killAfterMs: VICTRON_HISTORY_KILL_MS,
@@ -162,7 +186,7 @@ export function runVictronTrends(): Promise<VictronTrendsResult> {
 // history, with the helper's error codes in `errors`.
 const VICTRON_ALL_KILL_MS = 200_000;
 
-export interface VictronAllOptions {
+export interface VictronAllOptions extends SessionOptions {
   // Only fetch trend samples newer than this unix-ms instant (minus one step of
   // overlap) — the cached series' last sample time. Merge with `mergeTrends`.
   sinceMs?: number;
@@ -174,11 +198,13 @@ export interface VictronAllOptions {
 export function runVictronAll({
   sinceMs,
   history = true,
+  unattended,
 }: VictronAllOptions = {}): Promise<VictronAllResult> {
   const args = ["--victron-all"];
   if (sinceMs !== undefined) args.push("--since", String(Math.floor(sinceMs)));
   if (!history) args.push("--skip-history");
-  return spawnHelper({
+  return spawnSession({
+    unattended,
     args,
     parse: (stdout) => parseAllOutput(stdout),
     killAfterMs: VICTRON_ALL_KILL_MS,

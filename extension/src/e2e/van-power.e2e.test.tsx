@@ -191,12 +191,14 @@ describe("van power command", () => {
     expect(historyMock).toHaveBeenLastCalledWith({
       sinceMs: undefined,
       history: true,
+      unattended: false,
     });
     await open();
     expect(historyMock).toHaveBeenCalledTimes(2);
     expect(historyMock).toHaveBeenLastCalledWith({
       sinceMs: expect.any(Number),
       history: false,
+      unattended: false,
     });
   });
 

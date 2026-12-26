@@ -208,6 +208,7 @@ async function currentBase(
 // is from a previous day or over an hour old. A partial result is used.
 export async function loadVictronHistory(
   now: number = Date.now(),
+  { unattended = false }: { unattended?: boolean } = {},
 ): Promise<VictronHistoryView> {
   let cache: VictronHistoryCache | null;
   try {
@@ -238,7 +239,11 @@ export async function loadVictronHistory(
     },
   });
   try {
-    const all = await runVictronAll({ sinceMs, history: needHistory });
+    const all = await runVictronAll({
+      sinceMs,
+      history: needHistory,
+      unattended,
+    });
     const fresh = all.history.days.length > 0 ? all.history : null;
     const freshTrends = compactTrends(all.trends);
     // The charger gave nothing newer and nothing else was asked for: not a

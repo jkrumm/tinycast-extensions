@@ -1,10 +1,16 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { environment } from "@raycast/api";
 import { HELPER_FULL } from "./fixtures";
-import { helperPath, readVan } from "./run";
+import { helperPath, readVan, runVictronAll } from "./run";
 import { configureVanRuntime, vanRuntime } from "./runtime";
 
 let dir: string;
@@ -53,6 +59,21 @@ describe("the helper path", () => {
       HELPER_FULL.victron?.decryptedHex,
     );
     expect(keyMissing).toBe(false);
+  });
+
+  it("the connected session gets the key on stdin, never argv", async () => {
+    const seen = join(dir, "seen");
+    const path = join(dir, "van-ble-session");
+    writeFileSync(
+      path,
+      `#!/bin/sh\necho "$@" >'${seen}'\ncat >>'${seen}'\necho '{"victronHistory":null,"victronTrendsRaw":null,"errors":[]}'\n`,
+    );
+    chmodSync(path, 0o755);
+    process.env.VAN_BLE_BIN = path;
+    await runVictronAll({ history: false });
+    expect(readFileSync(seen, "utf8")).toBe(
+      `--victron-all --skip-history\n${vanRuntime().preferences.victronKey}`,
+    );
   });
 
   it("a missing override binary rejects instead of falling back", async () => {
