@@ -93,7 +93,6 @@ describe("netgear command (fixture, read-only)", () => {
     const renderer = await renderCommand(<Netgear />);
     await waitFor(
       () => renderer.root.findByType(Detail).props.isLoading === false,
-      { timeoutMs: 10_000 },
     );
     const markdown = renderer.root.findByType(Detail).props.markdown as string;
     // The view polls on a 10 s interval — never leave it running past the test.

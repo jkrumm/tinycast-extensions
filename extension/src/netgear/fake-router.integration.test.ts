@@ -3,7 +3,7 @@
 // that is safe to run in `make check`. Never touches the real router: every
 // test asserts its fake's URL is loopback.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -25,10 +25,33 @@ import {
 } from "./test-helpers";
 
 const PASSWORD = "fake";
-const fastSleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, Math.min(ms, 10)));
+// Time the fake and the code under test share: it moves only when the code
+// sleeps, so no connect, restart or poll timeout depends on how fast the host
+// is. A real request costs no time on it.
+function manualClock() {
+  let time = Date.now();
+  const timers = new Set<{ at: number; fn: () => void }>();
+  return {
+    now: () => time,
+    setTimer(ms: number, fn: () => void) {
+      const timer = { at: time + ms, fn };
+      timers.add(timer);
+      return () => void timers.delete(timer);
+    },
+    sleep: async (ms: number) => {
+      time += ms;
+      for (const timer of [...timers].sort((a, b) => a.at - b.at)) {
+        if (timer.at <= time && timers.delete(timer)) timer.fn();
+      }
+    },
+  };
+}
 const FLOW_TIMEOUTS = { connectMs: 5000, disconnectMs: 5000 };
 
+// Each request spawns a real curl, which a loaded host can stall for seconds.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
+
+let clock: ReturnType<typeof manualClock>;
 let fake: FakeRouter;
 let jarDir: string;
 let client: NetgearClient;
@@ -41,8 +64,10 @@ function newClient(): NetgearClient {
 }
 
 beforeEach(async () => {
+  clock = manualClock();
   fake = await startFakeRouter({
     password: PASSWORD,
+    clock,
     delays: { connectMs: 40, disconnectMs: 40, rebootMs: 300 },
   });
   expect(fake.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -364,7 +389,8 @@ describe("flows.reconnect against the fake", () => {
     fake.setConnection(from);
     const status = await reconnect({
       client,
-      sleep: fastSleep,
+      now: clock.now,
+      sleep: clock.sleep,
       timeouts: FLOW_TIMEOUTS,
     });
     expect(status.connection).toBe("Connected");
@@ -379,7 +405,8 @@ describe("flows.reconnect against the fake", () => {
     };
     const status = await reconnect({
       client,
-      sleep: fastSleep,
+      now: clock.now,
+      sleep: clock.sleep,
       timeouts: FLOW_TIMEOUTS,
     });
     expect(status.connection).toBe("Connected");
@@ -397,7 +424,8 @@ describe("flows.reconnect against the fake", () => {
     };
     const status = await reconnect({
       client,
-      sleep: fastSleep,
+      now: clock.now,
+      sleep: clock.sleep,
       timeouts: FLOW_TIMEOUTS,
     });
     expect(status.connection).toBe("Connected");
@@ -406,7 +434,12 @@ describe("flows.reconnect against the fake", () => {
   it("does not tolerate a rejected disconnect that changed nothing", async () => {
     fake.failNext("/Forms/config");
     await expect(
-      reconnect({ client, sleep: fastSleep, timeouts: FLOW_TIMEOUTS }),
+      reconnect({
+        client,
+        now: clock.now,
+        sleep: clock.sleep,
+        timeouts: FLOW_TIMEOUTS,
+      }),
     ).rejects.toThrow(/^Router rejected the disconnect request/);
   });
 });
@@ -424,7 +457,7 @@ describe("reboot", () => {
         )
       )
         break;
-      await fastSleep(10);
+      await clock.sleep(10);
     }
     const status = await client.getStatus();
     expect(status.userRole).toBe("Guest"); // the reboot dropped the session
@@ -456,14 +489,14 @@ describe("reboot", () => {
       });
       expect(fake.state.rebootingUntil).toBe(0);
       expect((await post("restart")).body).toContain('"success"');
-      expect(fake.state.rebootingUntil).toBeGreaterThan(Date.now());
+      expect(fake.state.rebootingUntil).toBeGreaterThan(clock.now());
     });
 
     it("reboot() sends restart and stops there when it is accepted", async () => {
       await client.login(PASSWORD);
       await client.reboot();
       expect(shutdowns()).toEqual(["restart"]);
-      expect(fake.state.rebootingUntil).toBeGreaterThan(Date.now());
+      expect(fake.state.rebootingUntil).toBeGreaterThan(clock.now());
     });
 
     it("reboot() falls back to Restart when restart is refused", async () => {
@@ -471,7 +504,7 @@ describe("reboot", () => {
       await client.login(PASSWORD);
       await client.reboot();
       expect(shutdowns()).toEqual(["restart", "Restart"]);
-      expect(fake.state.rebootingUntil).toBeGreaterThan(Date.now());
+      expect(fake.state.rebootingUntil).toBeGreaterThan(clock.now());
     });
 
     it("reboot() throws the both-variants error when both are refused", async () => {
@@ -491,7 +524,8 @@ describe("reboot", () => {
       client,
       password: PASSWORD,
       pinStore: new FakePinStore({ [ICCID]: fake.state.simPin }),
-      sleep: fastSleep,
+      now: clock.now,
+      sleep: clock.sleep,
     });
     expect(status).toMatchObject({
       simStatus: "Ready",
@@ -506,7 +540,8 @@ describe("reboot", () => {
         client,
         password: PASSWORD,
         pinStore: new FakePinStore(),
-        sleep: fastSleep,
+        now: clock.now,
+        sleep: clock.sleep,
       }),
     ).rejects.toBeInstanceOf(SimPinRequiredError);
   });
@@ -530,8 +565,9 @@ describe("watchdog tick against the fake", () => {
       pinStore: new FakePinStore(),
       state,
       probeInternet: async () => true,
-      sleep: fastSleep,
-      budgetMs: 1500, // keeps the connect polls well inside a test run
+      now: clock.now,
+      sleep: clock.sleep,
+      budgetMs: 1500,
     });
 
   it("re-enables roaming once, then carries on with a normal tick", async () => {
@@ -580,8 +616,9 @@ describe("watchdog in-tick internet confirm against the fake", () => {
         probes++;
         return hasReconnected();
       },
-      sleep: fastSleep,
-      budgetMs: 60_000, // leaves room for the confirm, unlike the 1500ms default above
+      now: clock.now,
+      sleep: clock.sleep,
+      budgetMs: 60_000, // leaves room for the confirm, unlike the 1500 ms used elsewhere here
     });
 
     expect(result.event.kind).toBe("reconnected");
@@ -591,7 +628,7 @@ describe("watchdog in-tick internet confirm against the fake", () => {
       reconnectStreak: 1,
     });
     expect(fake.state.connection).toBe("Connected");
-  }, 20_000);
+  });
 });
 
 describe("watchdog last-resort reboot against the fake", () => {
@@ -621,7 +658,8 @@ describe("watchdog last-resort reboot against the fake", () => {
             () => true,
             () => false,
           ),
-        sleep: fastSleep,
+        now: clock.now,
+        sleep: clock.sleep,
         budgetMs: 1500,
         wifi,
         credsStore,
@@ -643,14 +681,14 @@ describe("watchdog last-resort reboot against the fake", () => {
     ]);
     expect(state.reboot).toMatchObject({ source: "watchdog", iccid: ICCID });
 
-    // Held down for the first tick: a loaded host can take longer to reach it
-    // than the fake takes to restart.
+    // Held down for the first tick: the tick's own reachability polls move the
+    // clock past the fake's restart.
     fake.state.rebootingUntil = Number.MAX_SAFE_INTEGER;
     const kinds: string[] = [await tick()];
     fake.state.rebootingUntil = 0;
     for (let i = 0; i < 100 && kinds.at(-1) !== "recovered"; i++) {
       kinds.push(await tick());
-      await fastSleep(10);
+      await clock.sleep(10);
     }
     expect(kinds.at(-1)).toBe("recovered");
     // The outage was expected: the Wi-Fi is rejoined at once — but the fake
@@ -665,7 +703,7 @@ describe("watchdog last-resort reboot against the fake", () => {
     expect(state.reboot).toBeNull();
     expect(state.stuckStreak).toBe(0);
     expect(restarts()).toHaveLength(1); // exactly one reboot
-  }, 20_000);
+  });
 });
 
 describe("watchdog data off/on soft reset against the fake", () => {
@@ -688,7 +726,8 @@ describe("watchdog data off/on soft reset against the fake", () => {
         pinStore,
         state,
         probeInternet: async () => !fake.state.ignoreConnect,
-        sleep: fastSleep,
+        now: clock.now,
+        sleep: clock.sleep,
         budgetMs: 1500,
       });
       state = result.state;
@@ -717,7 +756,7 @@ describe("watchdog data off/on soft reset against the fake", () => {
     expect(await tick()).toBe("ok");
     expect(getState()).toMatchObject({ stuckStreak: 0, dataToggledAt: null });
     expect(restarts()).toHaveLength(0);
-  }, 20_000);
+  });
 
   it("reboots on tick 3 when the toggle does not help", async () => {
     fake.state.dataToggleClearsStuck = false;
@@ -732,7 +771,7 @@ describe("watchdog data off/on soft reset against the fake", () => {
     expect(await tick()).toBe("rebooted");
     expect(autoconnectWrites()).toEqual(["Never", "Always"]); // toggled once
     expect(restarts()).toHaveLength(1);
-  }, 20_000);
+  });
 });
 
 describe("watchdog battery awareness against the fake", () => {
@@ -753,7 +792,8 @@ describe("watchdog battery awareness against the fake", () => {
         pinStore,
         state,
         probeInternet: async () => routerUp,
-        sleep: fastSleep,
+        now: clock.now,
+        sleep: clock.sleep,
         budgetMs: 1500,
         wifi,
         credsStore,
@@ -769,7 +809,7 @@ describe("watchdog battery awareness against the fake", () => {
     expect(state.lastBattery).toMatchObject({ level: 4, charging: false });
 
     // The router dies.
-    fake.state.rebootingUntil = Date.now() + 3_600_000;
+    fake.state.rebootingUntil = clock.now() + 3_600_000;
     routerUp = false;
     const first = await tick();
     expect(first.kind).toBe("battery-empty");
@@ -792,7 +832,7 @@ describe("watchdog battery awareness against the fake", () => {
     );
     expect(state.batteryEmptyAt).toBeNull();
     expect((await tick()).kind).toBe("ok");
-  }, 20_000);
+  });
 });
 
 describe("watchdog limited service against the fake", () => {
@@ -806,7 +846,8 @@ describe("watchdog limited service against the fake", () => {
         pinStore,
         state,
         probeInternet: async () => false,
-        sleep: fastSleep,
+        now: clock.now,
+        sleep: clock.sleep,
         budgetMs: 1500,
       });
       state = result.state;
@@ -829,7 +870,7 @@ describe("watchdog limited service against the fake", () => {
     expect(fake.state.connection).toBe("Disconnected");
 
     // 2026-10-07: five minutes in, the first restart goes out.
-    state = { ...state, noServiceSince: Date.now() - 5 * 60_000 - 1000 };
+    state = { ...state, noServiceSince: clock.now() - 5 * 60_000 - 1000 };
     const rebooted = await tick();
     expect(rebooted.kind).toBe("rebooted");
     expect(rebooted.message).toContain("no service for 5 min");
@@ -840,7 +881,7 @@ describe("watchdog limited service against the fake", () => {
 
     // Still no coverage after the restart: the 30-minute gap holds the next
     // one back.
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await clock.sleep(400);
     fake.state.simStatus = "Ready";
     state = { ...state, reboot: null };
     expect((await tick()).kind).toBe("no-service");
@@ -857,5 +898,5 @@ describe("watchdog limited service against the fake", () => {
     expect(state.noServiceSince).toBeNull();
     expect(state.noServiceRebootCount).toBe(0);
     expect(shutdowns()).toHaveLength(1);
-  }, 30_000);
+  });
 });

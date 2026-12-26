@@ -80,12 +80,29 @@ export interface FakeRouterDelays {
   rebootMs: number; // unreachable window after a reboot
 }
 
+// The time the fake's transitions and reboot window run on. A test passes its
+// own so they move only when it says so, however slow the host is.
+export interface FakeRouterClock {
+  now(): number;
+  // Runs `fn` once `ms` have passed; returns the cancel.
+  setTimer(ms: number, fn: () => void): () => void;
+}
+
+const REAL_CLOCK: FakeRouterClock = {
+  now: () => Date.now(),
+  setTimer(ms, fn) {
+    const timer = setTimeout(fn, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
 export interface FakeRouterOptions {
   port?: number; // default: a random free port
   host?: string; // default 127.0.0.1
   password: string; // Admin password
   simPin?: string; // default "1234"
   delays?: Partial<FakeRouterDelays>;
+  clock?: FakeRouterClock; // default: wall-clock time
 }
 
 export interface FakeRouter {
@@ -209,7 +226,8 @@ export async function startFakeRouter(
   const delays = { ...DEFAULT_DELAYS, ...opts.delays };
   const base = loadBaseModel();
   const sessions = new Map<string, Session>();
-  const timers = new Set<NodeJS.Timeout>();
+  const clock = opts.clock ?? REAL_CLOCK;
+  const timers = new Set<() => void>(); // cancels of the pending ones
   const pendingFailures = new Map<string, number>();
 
   const state: FakeRouterState = {
@@ -233,26 +251,27 @@ export async function startFakeRouter(
     requests: [],
   };
 
-  let transition: NodeJS.Timeout | null = null;
+  let transition: (() => void) | null = null;
   // The router's uptime counts from its last boot — a reboot resets it, which
   // is how the watchdog tells "restarted" from "still the old session".
-  let bootedAt = Date.now() - (base.general?.upTime ?? 0) * 1000;
+  let bootedAt = clock.now() - (base.general?.upTime ?? 0) * 1000;
 
-  function later(ms: number, fn: () => void): NodeJS.Timeout {
-    const timer = setTimeout(() => {
-      timers.delete(timer);
+  function later(ms: number, fn: () => void): () => void {
+    const stop = clock.setTimer(ms, () => {
+      timers.delete(cancel);
       fn();
-    }, ms);
-    timers.add(timer);
-    return timer;
+    });
+    const cancel = () => {
+      timers.delete(cancel);
+      stop();
+    };
+    timers.add(cancel);
+    return cancel;
   }
 
   function setConnection(connection: FakeConnection): void {
-    if (transition) {
-      clearTimeout(transition);
-      timers.delete(transition);
-      transition = null;
-    }
+    transition?.();
+    transition = null;
     state.connection = connection;
     if (connection === "Connecting") {
       transition = later(delays.connectMs, () => {
@@ -278,7 +297,7 @@ export async function startFakeRouter(
     model.session = { userRole: session.role, secToken: session.token };
     model.general = {
       ...model.general,
-      upTime: Math.max(0, Math.floor((Date.now() - bootedAt) / 1000)),
+      upTime: Math.max(0, Math.floor((clock.now() - bootedAt) / 1000)),
     };
     model.wwan.connection = state.connection;
     model.wwan.connectionText = CONNECTION_TEXT[state.connection];
@@ -373,14 +392,11 @@ export async function startFakeRouter(
   }
 
   function reboot(): void {
-    state.rebootingUntil = Date.now() + delays.rebootMs;
+    state.rebootingUntil = clock.now() + delays.rebootMs;
     bootedAt = state.rebootingUntil;
     sessions.clear();
-    if (transition) {
-      clearTimeout(transition);
-      timers.delete(transition);
-      transition = null;
-    }
+    transition?.();
+    transition = null;
     state.connection = "Disconnected";
     state.ignoreConnect = false;
     state.simStatus = state.simPinEnabled ? "Locked" : "Ready";
@@ -490,7 +506,7 @@ export async function startFakeRouter(
     const path = url.pathname;
     // The reboot POST's own redirect target is still served — the real
     // router answers it before going down, and curl follows it.
-    if (Date.now() < state.rebootingUntil && path !== "/success.json") {
+    if (clock.now() < state.rebootingUntil && path !== "/success.json") {
       req.socket.destroy();
       return;
     }
@@ -564,8 +580,7 @@ export async function startFakeRouter(
       pendingFailures.set(path, (pendingFailures.get(path) ?? 0) + 1);
     },
     async close() {
-      for (const timer of timers) clearTimeout(timer);
-      timers.clear();
+      for (const cancel of timers) cancel();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

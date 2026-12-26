@@ -16,5 +16,8 @@ export default defineConfig({
   test: {
     exclude: ["**/node_modules/**", "src/e2e/**/*.e2e.test.tsx"],
     setupFiles: ["src/van/test-env.ts"],
+    // A failure limit, not a speed assertion: the mini runs this loaded.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });

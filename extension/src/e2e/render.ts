@@ -27,7 +27,8 @@ export async function waitFor(
   check: () => boolean,
   opts: { timeoutMs?: number; intervalMs?: number } = {},
 ): Promise<void> {
-  const timeoutMs = opts.timeoutMs ?? 5000;
+  // Generous on purpose: a loaded host takes many seconds to settle a render.
+  const timeoutMs = opts.timeoutMs ?? 30_000;
   const intervalMs = opts.intervalMs ?? 10;
   const start = Date.now();
   while (!check()) {

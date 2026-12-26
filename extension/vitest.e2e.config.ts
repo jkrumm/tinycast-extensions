@@ -18,6 +18,8 @@ export default defineConfig({
     include: ["src/e2e/**/*.e2e.test.tsx"],
     environment: "node",
     setupFiles: ["src/e2e/setup.ts", "src/van/test-env.ts"],
-    testTimeout: 20_000,
+    // Above waitFor's own limit, so a stuck render reports which wait failed.
+    testTimeout: 90_000,
+    hookTimeout: 60_000,
   },
 });
