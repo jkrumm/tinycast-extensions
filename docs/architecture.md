@@ -107,7 +107,7 @@ Van Sampler (launchd every 15 min under jobrun, pausable from Van Power)
 
 Victron on-device data (after the live read of Van Power, and the sampler's top-up every 3 h)
   └─ van/load.ts loadVictronHistory() → van/run.ts runVictronAll()
-       └─ spawn assets/van-ble --victron-all [--since …] [--skip-history] (no key, no stdin)
+       └─ spawn assets/van-ble --victron-all [--since …] [--skip-history] (key on stdin; Keychain only for the sampler)
             ├─ connected GATT session, write allowlist in main.swift (docs/van.md)
             ├─ van/victron-history.ts (pure) → total + days[] (30 daily records)
             └─ van/victron-trends.ts (pure) → 72 h series, merged into victron-history.json
