@@ -83,11 +83,9 @@ describe("walkingpad command", () => {
   it("shows an answer slower than the poll", async () => {
     statusMock.mockImplementation(() => after(4_000, () => status));
     const renderer = await renderCommand(<WalkingPad />);
-    await waitFor(() => markdownOf(renderer).includes("# Walking ·"), {
-      timeoutMs: 6_000,
-    });
+    await waitFor(() => markdownOf(renderer).includes("# Walking ·"));
     renderer.unmount();
-  }, 10_000);
+  });
 
   it("shows an error slower than the poll", async () => {
     statusMock.mockImplementation(() =>
@@ -96,11 +94,9 @@ describe("walkingpad command", () => {
       }),
     );
     const renderer = await renderCommand(<WalkingPad />);
-    await waitFor(() => markdownOf(renderer).includes("pad host is down"), {
-      timeoutMs: 6_000,
-    });
+    await waitFor(() => markdownOf(renderer).includes("pad host is down"));
     renderer.unmount();
-  }, 10_000);
+  });
 
   it("still reads on Refresh while a command is in flight", async () => {
     vi.mocked(client.setSpeed).mockImplementation(() => new Promise(() => {}));

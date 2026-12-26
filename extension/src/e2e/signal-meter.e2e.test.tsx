@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import React from "react";
+import React, { act } from "react";
 import { Detail } from "@raycast/api";
 import {
   renderCommand,
@@ -65,7 +65,6 @@ describe("signal meter (fixture, read-only)", () => {
     const renderer = await renderCommand(<SignalMeter />);
     await waitFor(
       () => renderer.root.findByType(Detail).props.isLoading === false,
-      { timeoutMs: 10_000 },
     );
     return renderer;
   }
@@ -97,12 +96,10 @@ describe("signal meter (fixture, read-only)", () => {
   it("explains an unreachable router instead of crashing", async () => {
     router.fail = true;
     const renderer = await renderCommand(<SignalMeter />);
-    await waitFor(
-      () =>
-        (renderer.root.findByType(Detail).props.markdown as string).includes(
-          "No reading yet",
-        ),
-      { timeoutMs: 10_000 },
+    await waitFor(() =>
+      (renderer.root.findByType(Detail).props.markdown as string).includes(
+        "No reading yet",
+      ),
     );
     const markdown = renderer.root.findByType(Detail).props.markdown as string;
     renderer.unmount();
@@ -115,7 +112,8 @@ describe("signal meter (fixture, read-only)", () => {
     try {
       const renderer = await renderFirstReading();
       const afterFirstReading = router.reads;
-      renderer.unmount();
+      // Inside `act`, so the effect cleanup has run before the timers move.
+      await act(async () => renderer.unmount());
       await vi.advanceTimersByTimeAsync(10_000);
       expect(router.reads).toBe(afterFirstReading);
     } finally {
