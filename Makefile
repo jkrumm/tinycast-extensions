@@ -74,8 +74,8 @@ version: ## Print the commit sha the installed extension was deployed from (read
 		printf '%s\n' "$$sha" | grep -Eq '^[0-9a-f]{7,64}$$' && [ "$$(printf '%s\n' "$$sha" | wc -l)" -eq 1 ] || { echo "version: the deployed-sha record does not hold one commit sha" >&2; exit 1; }; \
 		echo "$$sha"
 
-typecheck: ## tsc --noEmit
-	cd $(EXT_DIR) && bunx tsc --noEmit && bunx tsc --noEmit -p tsconfig.scripts.json
+typecheck: ## bun check: type errors of the extension and its scripts
+	cd $(EXT_DIR) && bun check --no-script && bun check --no-script -p tsconfig.scripts.json
 
 # Not `ray lint`: its manifest check looks the author up on raycast.com and
 # fails for an account that doesn't exist — this extension is never published.
