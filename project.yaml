@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jkrumm/software-factory/master/schema/project.schema.json
+# How the factory ships this project (software-factory docs/project.md: the keys and why each is set).
+apiVersion: factory/v2
+name: tinycast-extensions
+deploy:
+  # A merge deploys nothing by itself: the extension installs on the MacBook only, so the agent runs `make deploy`
+  # there after landing (AGENTS.md "Build, check, deploy").
+  mode: none
+ship:
+  - { via: push }
+checks: # no hosted CI: the Swift helpers need a Mac and `make check` runs on the dev host in the land step
+  fast: make check
+  full: make check
+  ci: false
