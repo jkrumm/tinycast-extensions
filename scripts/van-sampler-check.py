@@ -4,7 +4,7 @@
 Reads what the sampler persisted — its state file (`sampler.json` in
 ~/.local/state/van-sampler/, VAN_SAMPLER_DIR overrides), the `paused` flag file
 the Van Power view owns, and the `source: "background"` lines in van-log.jsonl
-(VAN_SUPPORT_DIR overrides the Tinycast support dir) — and judges the latest run:
+(same directory; VAN_SUPPORT_DIR overrides it) — and judges the latest run:
 
   ok        a background reading landed (Ective SoC, Victron advert or not)
   idle      ran, but the van was not in range / Bluetooth off (not a failure)
@@ -41,11 +41,7 @@ POLL_S = 30
 STATE_DIR = Path(os.environ.get("VAN_SAMPLER_DIR") or Path.home() / ".local" / "state" / "van-sampler")
 STATE_FILE = STATE_DIR / "sampler.json"
 PAUSED_FILE = STATE_DIR / "paused"
-SUPPORT_DIR = Path(
-    os.environ.get("VAN_SUPPORT_DIR")
-    or Path.home() / "Library" / "Application Support" / "com.abueammar.tinycast" / "extension-support" / "jkrumm"
-)
-VAN_LOG = SUPPORT_DIR / "van-log.jsonl"
+VAN_LOG = Path(os.environ.get("VAN_SUPPORT_DIR") or STATE_DIR) / "van-log.jsonl"
 
 
 def local(unix_s: float) -> str:

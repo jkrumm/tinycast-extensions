@@ -1,15 +1,14 @@
 // `make van-eval` — the SoC estimator tuning loop. Reads the two files Van Power
-// leaves in the extension's support dir (van-log.jsonl: every reading next to
+// leaves in its log dir (van-log.jsonl: every reading next to
 // what the estimator predicted for that moment; van-trends.jsonl: the Victron's
 // battery A / V and PV W at native resolution), then replays the estimator
 // leave-one-out over every reading and prints how wrong it would have been.
 //
 //   bun scripts/van-eval.ts [support-dir]
 //
-// Default dir: the deployed Tinycast extension's support path; override
+// Default dir: ~/.local/state/van-sampler (van/store.ts vanLogDir()); override
 // with the first argument or $VAN_SUPPORT_DIR. Read-only.
 
-import { homedir } from "os";
 import { join } from "path";
 import {
   CAPTURE_LOG_FILE,
@@ -20,16 +19,11 @@ import {
   summariseVictronReads,
   readTextFile,
 } from "../src/van/capture-log";
+import { vanLogDir } from "../src/van/store";
 import { evaluate } from "../src/van/soc-eval";
 import { defaultLocation } from "../src/van/sun";
 
-const dir =
-  process.argv[2] ??
-  process.env.VAN_SUPPORT_DIR ??
-  join(
-    homedir(),
-    "Library/Application Support/com.abueammar.tinycast/extension-support/jkrumm",
-  );
+const dir = process.argv[2] ?? vanLogDir();
 
 const logText = readTextFile(join(dir, CAPTURE_LOG_FILE));
 const entries = parseCaptureLog(logText);
@@ -46,7 +40,7 @@ const num = (v: number | null, digits = 1, width = 7) =>
 const signed = (v: number | null, width = 7) =>
   (v === null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}`).padStart(width);
 
-console.log(`support dir   ${dir}`);
+console.log(`log dir       ${dir}`);
 console.log(
   `readings      ${entries.length}  (${CAPTURE_LOG_FILE}${entries.length ? `, ${stamp(entries[0].t)} → ${stamp(entries.at(-1)!.t)}` : ""})`,
 );

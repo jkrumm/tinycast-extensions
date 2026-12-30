@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { environment } from "@raycast/api";
-import { readFileSync, rmSync, writeFileSync, mkdirSync } from "fs";
-import { join } from "path";
+import { readFileSync, writeFileSync, mkdirSync } from "fs";
 import { parseVictronReadLog, summariseVictronReads } from "./capture-log";
 import { VictronAllResult, VictronTrends } from "./victron-trends";
 import { fixtureVictronAll } from "./fixtures";
 import { VICTRON_HISTORY_TTL_MS, compactTrends } from "./history";
 import { VICTRON_HISTORY_FILE, vanDir } from "./store";
 import { loadVictronHistoryCache, saveVictronHistoryCache } from "./storage";
-import { clearVanState, vanStatePath } from "./test-env";
+import { clearVanState, vanStatePath, vanLogPath } from "./test-env";
 
 const runMock =
   vi.fn<
@@ -60,14 +58,11 @@ describe("loadVictronHistory", () => {
   beforeEach(async () => {
     runMock.mockReset();
     clearVanState();
-    rmSync(join(environment.supportPath, "van-log.jsonl"), { force: true });
   });
 
   const reads = () =>
     summariseVictronReads(
-      parseVictronReadLog(
-        readFileSync(join(environment.supportPath, "van-log.jsonl"), "utf8"),
-      ),
+      parseVictronReadLog(readFileSync(vanLogPath("van-log.jsonl"), "utf8")),
     );
 
   it("first open: reads everything, caches it compactly in one file", async () => {
@@ -294,7 +289,6 @@ describe("loadVictronHistory with a second writer (the launchd sampler)", () => 
   beforeEach(() => {
     runMock.mockReset();
     clearVanState();
-    rmSync(join(environment.supportPath, "van-log.jsonl"), { force: true });
   });
 
   // What the other process saves between our snapshot and our save.

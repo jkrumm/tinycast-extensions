@@ -76,7 +76,7 @@ shape for TCC clients:
 
 State moved from Tinycast `LocalStorage` to files under `~/.local/state/van-sampler/` so the daemon
 and the Van Power view share one store (pause is a UI-owned flag file there). The capture and trend
-logs the SoC estimator and the daily consumption read stay in Tinycast's support dir, unchanged.
+logs the SoC estimator and the daily consumption read are in the same directory (`docs/van.md`).
 
 ## Accepted trade-offs and rollback
 

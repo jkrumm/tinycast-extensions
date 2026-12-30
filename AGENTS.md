@@ -6,7 +6,7 @@ WalkingPad, scan and print, and a camper van's BLE power system. Never published
 
 **It installs on the MacBook only**: Tinycast, the router's LAN, `batt`, `networkQuality` and the van's
 Bluetooth are there, not on the mini. Tinycast runs `ray build` output natively (JavaScriptCore, SwiftUI):
-no SDK, no dev server, no hot reload. The target is stable Tinycast 0.12.x (cask `tinycast`).
+no SDK, no dev server, no hot reload. The target is stable Tinycast, held at 0.19.1 (cask `tinycast`, pinned).
 
 ## Safety
 
@@ -41,6 +41,7 @@ make install   # bun install --frozen-lockfile
 make check     # helpers, bun check (types), eslint, prettier, vitest, e2e render harness: green is the bar
                # a helper is rebuilt and selftested only when its main.swift is newer than the binary
 make deploy    # MacBook: build, copy into the installed extension, restart Tinycast if the manifest changed
+               # first run only: copies the van logs to their folder (scripts/van-logs-copy.sh, docs/van.md)
 make version   # the commit the installed extension came from (asks the MacBook when run elsewhere)
 make status    # deployed vs built, background state, watchdog and sampler logs
 ```

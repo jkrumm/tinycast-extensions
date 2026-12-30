@@ -1,14 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
 import { act } from "react";
-import { Action, Detail, LocalStorage, environment } from "@raycast/api";
-import { existsSync, readFileSync, rmSync } from "fs";
+import { Action, Detail, LocalStorage } from "@raycast/api";
+import { existsSync, readFileSync } from "fs";
 import {
   parseCaptureLog,
   parseVictronReadLog,
   summariseVictronReads,
 } from "../van/capture-log";
-import { join } from "path";
 import {
   renderCommand,
   waitFor,
@@ -28,7 +27,7 @@ import {
 } from "../van/fixtures";
 import { saveVanHistory } from "../van/storage";
 import { PAUSED_FILE, HISTORY_FILE } from "../van/store";
-import { clearVanState, vanStatePath } from "../van/test-env";
+import { clearVanState, vanStatePath, vanLogPath } from "../van/test-env";
 import {
   appendCaptureLog,
   appendTrendsLog,
@@ -85,9 +84,6 @@ describe("van power command", () => {
     historyMock.mockResolvedValue(fixtureVictronAll(Date.now()));
     clearVanState();
     await LocalStorage.clear();
-    for (const file of ["van-log.jsonl", "van-trends.jsonl"]) {
-      rmSync(join(environment.supportPath, file), { force: true });
-    }
   });
 
   it("renders just the status panel from a live read — every number once, no table, no warnings", async () => {
@@ -232,7 +228,7 @@ describe("van power command", () => {
   it("leaves the estimator-tuning logs behind: one capture line per open, the Victron trends at native resolution", async () => {
     readMock.mockResolvedValue({ helper: HELPER_FULL, keyMissing: false });
     await open();
-    const logPath = join(environment.supportPath, "van-log.jsonl");
+    const logPath = vanLogPath("van-log.jsonl");
     const first = parseCaptureLog(readFileSync(logPath, "utf8"));
     expect(first).toHaveLength(1);
     expect(first[0]).toMatchObject({
@@ -246,7 +242,7 @@ describe("van power command", () => {
     // replaces that with the real prediction (here: none — no earlier reading)
     expect(raw).toContain('"estimateUpdate"');
     expect(first[0].estimateReason).not.toBe("stale-trends");
-    const trendsPath = join(environment.supportPath, "van-trends.jsonl");
+    const trendsPath = vanLogPath("van-trends.jsonl");
     expect(existsSync(trendsPath)).toBe(true);
     expect(readFileSync(trendsPath, "utf8")).toContain('"A":[[');
 
@@ -267,7 +263,7 @@ describe("van power command", () => {
     readMock.mockResolvedValue({ helper: HELPER_FULL, keyMissing: false });
     await open();
     const entries = parseCaptureLog(
-      readFileSync(join(environment.supportPath, "van-log.jsonl"), "utf8"),
+      readFileSync(vanLogPath("van-log.jsonl"), "utf8"),
     );
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
@@ -319,7 +315,7 @@ describe("van power command", () => {
       startSoc: 90,
       capacityAh: 194.86, // the capacity the live BMS fixture reports and the estimator then uses
     });
-    const logPath = join(environment.supportPath, "van-log.jsonl");
+    const logPath = vanLogPath("van-log.jsonl");
     for (let d = 8; d >= 1; d--) {
       for (const hour of [7, 22]) {
         const t = midnight.getTime() - d * 86_400_000 + hour * 3_600_000;
@@ -343,7 +339,7 @@ describe("van power command", () => {
       }
     }
     appendTrendsLog({
-      path: join(environment.supportPath, "van-trends.jsonl"),
+      path: vanLogPath("van-trends.jsonl"),
       line: trendsLogLine(van.trends, now)!,
       now,
     });

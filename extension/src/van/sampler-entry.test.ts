@@ -29,7 +29,11 @@ afterAll(() =>
   dirs.forEach((d) => rmSync(d, { recursive: true, force: true })),
 );
 
-function run(opts: { helperOutput?: unknown; paused?: boolean }) {
+function run(opts: {
+  helperOutput?: unknown;
+  paused?: boolean;
+  noSupportDir?: boolean;
+}) {
   const stateDir = tmp("van-entry-state-");
   const supportDir = tmp("van-entry-support-");
   const bin = join(tmp("van-entry-bin-"), "van-ble");
@@ -45,7 +49,7 @@ function run(opts: { helperOutput?: unknown; paused?: boolean }) {
     env: {
       ...process.env,
       VAN_SAMPLER_DIR: stateDir,
-      VAN_SUPPORT_DIR: supportDir,
+      VAN_SUPPORT_DIR: opts.noSupportDir ? "" : supportDir,
       VAN_BLE_BIN: bin,
     },
   });
@@ -67,6 +71,12 @@ describe.skipIf(!hasBun)("scripts/van-sampler.ts", () => {
     expect(readFileSync(join(r.supportDir, "van-log.jsonl"), "utf8")).toContain(
       '"source":"background"',
     );
+  });
+
+  it("without VAN_SUPPORT_DIR the logs go to the state dir", () => {
+    const r = run({ noSupportDir: true });
+    expect(r.status).toBe(0);
+    expect(existsSync(join(r.stateDir, "van-log.jsonl"))).toBe(true);
   });
 
   it("the pause flag file makes a run return at once", () => {

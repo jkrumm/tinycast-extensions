@@ -54,6 +54,8 @@ TINYCAST_EXT_DIR := $(HOME)/Library/Application Support/com.abueammar.tinycast/e
 # and assets/, never source maps. Tinycast reads a command's JS on each run.
 deploy: build ## Build and copy straight into Tinycast's installed extension
 	@test -d "$(TINYCAST_EXT_DIR)" || { echo "Not installed yet — add $(CURDIR)/$(EXT_DIR)/build once via Settings → Extensions → Add from folder"; exit 1; }
+	@# Before the new code lands: it reads the van logs from the state dir, not the support folder
+	@scripts/van-logs-copy.sh
 	@cmp -s "$(EXT_DIR)/build/package.json" "$(TINYCAST_EXT_DIR)/package.json"; echo $$? > /tmp/tinycast-manifest-changed
 	rsync -a --delete --exclude '*.map' "$(EXT_DIR)/build/" "$(TINYCAST_EXT_DIR)/"
 	@echo "Deployed to $(TINYCAST_EXT_DIR)"
@@ -97,7 +99,7 @@ fake-router: ## Run the fake Netgear M2 on 127.0.0.1:8188 (password "fake") — 
 previews: ## Render every production hero + the chart gallery to /tmp/tinycast-previews/*.{dark,light}.png and sheet-*.png (ARGS="usage --coresvg" to filter / use macOS' own SVG decoder)
 	cd $(EXT_DIR) && bun scripts/chart-previews.ts $(ARGS)
 
-van-eval: ## SoC estimator tuning loop: replay the estimator leave-one-out over van-log.jsonl / van-trends.jsonl from the support dir (ARGS="<support-dir>" to override)
+van-eval: ## SoC estimator tuning loop: replay the estimator leave-one-out over van-log.jsonl / van-trends.jsonl from ~/.local/state/van-sampler (ARGS="<log-dir>" to override)
 	cd $(EXT_DIR) && bun scripts/van-eval.ts $(ARGS)
 
 hyper-sheet: ## Printable Hyper key sheet from the live settings → build/hyper-sheet.{html,pdf,png} (pdf/png need Google Chrome)

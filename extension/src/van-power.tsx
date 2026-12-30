@@ -196,7 +196,6 @@ function renderMarkdown(
 // The van code takes its paths and preferences from the host (van/runtime.ts)
 // so the launchd sampler can run it without `@raycast/api`.
 configureVanRuntime(() => ({
-  supportDir: environment.supportPath,
   assetsDir: environment.assetsPath,
   preferences: getPreferenceValues<Preferences>(),
 }));

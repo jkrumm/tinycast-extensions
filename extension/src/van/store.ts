@@ -19,7 +19,6 @@ import {
 import { homedir } from "os";
 import { join } from "path";
 import { appendLogLine } from "../lib/action-log";
-import { vanRuntime } from "./runtime";
 
 const DEFAULT_VAN_DIR = join(homedir(), ".local/state/van-sampler");
 
@@ -33,11 +32,18 @@ export function vanDir(): string {
   return process.env?.VAN_SAMPLER_DIR || DEFAULT_VAN_DIR;
 }
 
-// One line in `van-store.log` (support dir; `make status` shows it) for what
+// Where the capture and trend logs live (capture-log.ts) and van-store.log: the
+// state dir, so removing the extension or the launcher cannot delete the
+// readings. VAN_SUPPORT_DIR overrides it (tests, van-eval).
+export function vanLogDir(): string {
+  return process.env?.VAN_SUPPORT_DIR || vanDir();
+}
+
+// One line in `van-store.log` (log dir; `make status` shows it) for what
 // would otherwise vanish: a moved-aside file, a failed migration. Never throws.
 export function logVanEvent(action: string, outcome: string, message: string) {
   try {
-    const dir = vanRuntime().supportDir;
+    const dir = vanLogDir();
     mkdirSync(dir, { recursive: true });
     appendLogLine({
       path: join(dir, "van-store.log"),

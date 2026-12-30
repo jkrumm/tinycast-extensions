@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "fs";
 import { join } from "path";
-import { environment } from "@raycast/api";
 import { fixtureSamples, fixtureVictronAll } from "./fixtures";
 import { INITIAL_SAMPLER_STATE } from "./sampler";
 import {
@@ -25,7 +24,7 @@ import {
   saveVanHistory,
   saveVictronHistoryCache,
 } from "./storage";
-import { clearVanState, vanStatePath } from "./test-env";
+import { clearVanState, vanStatePath, vanLogPath } from "./test-env";
 
 const corrupt = (name: string, content = "{not json") => {
   mkdirSync(vanDir(), { recursive: true });
@@ -57,9 +56,9 @@ describe("van file store", () => {
     expect(files).toHaveLength(1);
     expect(files[0]).toMatch(/^bad\.json\.corrupt-\d+$/);
     expect(readFileSync(join(vanDir(), files[0]), "utf8")).toBe("{not json");
-    expect(
-      readFileSync(join(environment.supportPath, "van-store.log"), "utf8"),
-    ).toContain("bad.json did not parse");
+    expect(readFileSync(vanLogPath("van-store.log"), "utf8")).toContain(
+      "bad.json did not parse",
+    );
   });
 
   it("any other IO error throws and leaves the file alone, so a read-modify-write never overwrites what it could not read", async () => {

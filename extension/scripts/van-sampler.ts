@@ -9,28 +9,17 @@
 // error: the subtitle is printed and the exit code is 0. Only a crash is red.
 
 import { mkdirSync } from "fs";
-import { homedir } from "os";
-import { join } from "path";
 import { configureVanRuntime } from "../src/van/runtime";
 import { runSamplerOnce } from "../src/van/sampler-runner";
-import { vanDir } from "../src/van/store";
-
-// Where Van Power's capture and trend logs live — one log for both writers.
-const supportDir =
-  process.env.VAN_SUPPORT_DIR ||
-  join(
-    homedir(),
-    "Library/Application Support/com.abueammar.tinycast/extension-support/jkrumm",
-  );
+import { vanDir, vanLogDir } from "../src/van/store";
 
 mkdirSync(vanDir(), { recursive: true });
-mkdirSync(supportDir, { recursive: true });
+mkdirSync(vanLogDir(), { recursive: true });
 
 // No preferences outside Tinycast: the Victron key comes from the Keychain
 // only (`make secrets` seeds it), never `op read` — that would hang on a
 // biometric prompt.
 configureVanRuntime(() => ({
-  supportDir,
   assetsDir: "",
   preferences: {
     apiTokenRef: "",

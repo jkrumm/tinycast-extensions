@@ -29,10 +29,7 @@ DATA_FILE = APP_SUPPORT / "extension-data" / f"{EXTENSION_NAME}.json"
 NETGEAR_LOG = APP_SUPPORT / "extension-support" / EXTENSION_NAME / "netgear.log"
 NETGEAR_LOG_TAIL = 25
 VAN_DIR = Path(os.environ.get("VAN_SAMPLER_DIR") or Path.home() / ".local/state/van-sampler")
-VAN_LOG = (
-    Path(os.environ.get("VAN_SUPPORT_DIR") or APP_SUPPORT / "extension-support" / EXTENSION_NAME)
-    / "van-log.jsonl"
-)
+VAN_LOG = Path(os.environ.get("VAN_SUPPORT_DIR") or VAN_DIR) / "van-log.jsonl"
 VAN_LOG_TAIL = 5
 INSTALLED_EXT_DIR = APP_SUPPORT / "extensions" / EXTENSION_NAME
 REPO_ROOT = Path(__file__).resolve().parent.parent

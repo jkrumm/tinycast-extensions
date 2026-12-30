@@ -102,8 +102,8 @@ State is files in
 `~/.local/state/van-sampler/` (`VAN_SAMPLER_DIR`) shared with the view
 (`van/store.ts`, atomic tmp+rename): `sampler.json` (daemon), `paused`
 (view's flag), `van-history.json` (72 h ring, both append),
-`victron-history.json` (cache, both). The capture/trend logs stay in
-Tinycast's support dir (`VAN_SUPPORT_DIR`). The helper path is
+`victron-history.json` (cache, both). The capture/trend logs and
+`van-store.log` are in the same directory (`VAN_SUPPORT_DIR` overrides it). The helper path is
 `VAN_BLE_BIN` (set by the plist). Each run is
 the same **live read only** as an open (Ective frame + Victron Instant
 Readout advert via `readVan`; the live read itself never opens the connected
@@ -362,9 +362,16 @@ known day; fewer than two days → no chart.
 
 ## SoC estimator tuning loop
 
-**SoC estimator tuning loop.** Two append-only files in the extension's
-support dir (`~/Library/Application Support/com.abueammar.tinycast/extension-support/jkrumm/`,
-written by `van/capture-log.ts` with only shim-safe fs calls, never throwing):
+**The move out of the launcher's folder.** The logs used to live in the extension's support dir, which
+goes when the extension or the launcher is removed. `make deploy` runs `scripts/van-logs-copy.sh` once:
+per file it takes the launcher folder with the newest line, keeps lines already written to the new place
+behind them, and copies every original to `~/.local/state/van-sampler/archive/<launcher>/`, which
+nothing writes to. It never changes a source, stops while the sampler job is loaded, and does nothing
+once `archive/` exists.
+
+**SoC estimator tuning loop.** Two append-only files in the van state dir
+(`vanLogDir()` in `van/store.ts`: `~/.local/state/van-sampler/`,
+`VAN_SUPPORT_DIR` overrides it; written by `van/capture-log.ts` with only shim-safe fs calls, never throwing):
 - `van-log.jsonl` — one line per Van Power open or background-sampler run
   (`source: "open" | "background"`, absent in older lines = open;
   `make van-eval` shows it as `src`), 60 days:

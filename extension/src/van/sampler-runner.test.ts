@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { environment } from "@raycast/api";
-import { mkdirSync, statSync, existsSync, readFileSync, rmSync } from "fs";
-import { join } from "path";
+import { mkdirSync, statSync, existsSync, readFileSync } from "fs";
 import {
   HELPER_BATTERY_BUSY,
   HELPER_BLUETOOTH_OFF,
@@ -37,7 +35,7 @@ import { parseCaptureLog } from "./capture-log";
 import { loadSamplerState, setSamplerPaused } from "./sampler-storage";
 import { loadVanHistory } from "./storage";
 import { HISTORY_FILE, SAMPLER_FILE } from "./store";
-import { clearVanState, vanStatePath } from "./test-env";
+import { clearVanState, vanStatePath, vanLogPath } from "./test-env";
 
 const NOW = new Date(2026, 9, 9, 12, 40).getTime();
 
@@ -54,7 +52,6 @@ describe("runSamplerOnce: the Victron trends top-up", () => {
     readMock.mockReset();
     readMock.mockResolvedValue({ helper: HELPER_FULL, keyMissing: false });
     clearVanState();
-    rmSync(join(environment.supportPath, "van-log.jsonl"), { force: true });
   });
 
   it("tops the trends up when the cache is over 3 h old and the charger was heard", async () => {
@@ -104,7 +101,7 @@ describe("runSamplerOnce: the Victron trends top-up", () => {
 });
 
 describe("runSamplerOnce: a run against the file store", () => {
-  const logPath = () => join(environment.supportPath, "van-log.jsonl");
+  const logPath = () => vanLogPath("van-log.jsonl");
 
   beforeEach(() => {
     runMock.mockReset();
@@ -112,8 +109,6 @@ describe("runSamplerOnce: a run against the file store", () => {
     notifyMock.mockReset();
     notifyMock.mockResolvedValue(true);
     clearVanState();
-    rmSync(logPath(), { force: true });
-    rmSync(join(environment.supportPath, "van-store.log"), { force: true });
   });
 
   it("the first run on an empty store reads unattended and writes the state, a sample and a capture line marked background", async () => {
@@ -225,9 +220,9 @@ describe("runSamplerOnce: a run against the file store", () => {
     notifyMock.mockResolvedValueOnce(false);
     await run(28);
     expect((await loadSamplerState()).lastAlert.latched).toEqual([]);
-    expect(
-      readFileSync(join(environment.supportPath, "van-store.log"), "utf8"),
-    ).toContain("not posted");
+    expect(readFileSync(vanLogPath("van-store.log"), "utf8")).toContain(
+      "not posted",
+    );
     await run(27);
     expect(notifyMock).toHaveBeenCalledTimes(2);
     await run(26);

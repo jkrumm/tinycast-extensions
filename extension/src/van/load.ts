@@ -13,7 +13,7 @@ import {
 } from "./history";
 import { toReading, toSample } from "./parse";
 import { readVan, runVictronAll } from "./run";
-import { vanRuntime } from "./runtime";
+import { vanLogDir } from "./store";
 import {
   loadVanHistory,
   loadVictronHistoryCache,
@@ -79,8 +79,7 @@ export async function loadVan(): Promise<VanView> {
   return { reading, samples };
 }
 
-const supportFile = (name: string): string =>
-  join(vanRuntime().supportDir, name);
+const logFile = (name: string): string => join(vanLogDir(), name);
 
 // The reading of this open whose live prediction is still to be logged.
 let pendingCapture: {
@@ -105,7 +104,7 @@ async function logCapture(
     const entry = captureLogEntry(reading, null, source);
     if (!entry) return;
     appendCaptureLog({
-      path: supportFile(CAPTURE_LOG_FILE),
+      path: logFile(CAPTURE_LOG_FILE),
       entry,
       now: reading.readAt,
     });
@@ -138,7 +137,7 @@ function logLiveEstimate(trends: VictronTrends | null): void {
         })
       : null;
     appendEstimateUpdate({
-      path: supportFile(CAPTURE_LOG_FILE),
+      path: logFile(CAPTURE_LOG_FILE),
       entry: estimateUpdateEntry(capture.t, estimate),
     });
   } catch {
@@ -225,7 +224,7 @@ export async function loadVictronHistory(
   const sinceMs = newestTrendSample(cachedTrends);
   // Every attempt is logged (start, then done/failed) so a missing sample can be
   // explained afterwards: a start with no end means the view was closed mid-read.
-  const logPath = supportFile(CAPTURE_LOG_FILE);
+  const logPath = logFile(CAPTURE_LOG_FILE);
   const startedAt = Date.now();
   appendVictronReadLog({
     path: logPath,
@@ -269,7 +268,7 @@ export async function loadVictronHistory(
     logLiveEstimate(next.trends);
     const line = trendsLogLine(freshTrends, now);
     if (line) {
-      appendTrendsLog({ path: supportFile(TRENDS_LOG_FILE), line, now });
+      appendTrendsLog({ path: logFile(TRENDS_LOG_FILE), line, now });
     }
     appendVictronReadLog({
       path: logPath,
@@ -324,9 +323,7 @@ export async function loadConsumption(
       loadVictronHistoryCache(),
       loadVanHistory(),
     ]);
-    const entries = parseCaptureLog(
-      readTextFile(supportFile(CAPTURE_LOG_FILE)),
-    );
+    const entries = parseCaptureLog(readTextFile(logFile(CAPTURE_LOG_FILE)));
     const byTime = new Map<number, SocCapture>();
     for (const c of toCaptures(entries)) byTime.set(c.t, c);
     for (const s of samples) {
@@ -334,7 +331,7 @@ export async function loadConsumption(
     }
     return dailyConsumption({
       trends: mergeLongTrends(
-        parseTrendsLog(readTextFile(supportFile(TRENDS_LOG_FILE))),
+        parseTrendsLog(readTextFile(logFile(TRENDS_LOG_FILE))),
         cache?.trends ?? null,
       ),
       captures: [...byTime.values()],
