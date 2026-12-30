@@ -12,7 +12,7 @@ const ICONS: Record<RunnerState, string> = {
 };
 
 export default function RunnerMenuBar() {
-  // No useCachedPromise: its cache would rewrite Tinycast's store on every run.
+  // No saved cache here: it would rewrite Tinycast's whole store on every run.
   const last = usePromise(readLastRunner);
   const {
     data: fresh,

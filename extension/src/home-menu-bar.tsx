@@ -21,7 +21,7 @@ import { loadMenuBar, readMenuBar } from "./home/run";
 import { menuClimateLine } from "./home/climate";
 
 export default function HomeMenuBar() {
-  // No useCachedPromise: its cache would rewrite Tinycast's store on every run.
+  // No saved cache here: it would rewrite Tinycast's whole store on every run.
   const last = usePromise(() => readMenuBar());
   const {
     data: fresh,
