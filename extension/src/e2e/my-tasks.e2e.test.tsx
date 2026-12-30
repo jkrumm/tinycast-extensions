@@ -3,6 +3,7 @@ import React from "react";
 import { act } from "react";
 import { Action, List } from "@raycast/api";
 import { renderCommand, waitFor, assertNoBadSubstrings } from "./render";
+import { __toasts } from "./raycast-fake";
 import { TickTickProject, TickTickTask } from "../ticktick/types";
 import { OpenTasksResult } from "../ticktick/load";
 
@@ -14,10 +15,21 @@ const updateTask = vi.fn(async (_id: string, data: object) => ({
   title: "",
   ...data,
 }));
+type TaskCall = (projectId: string, id: string) => Promise<void>;
+const completeTask = vi.fn<TaskCall>(async () => {});
+const deleteTask = vi.fn<TaskCall>(async () => {});
 vi.mock("../ticktick/client", () => ({
   client: {
     updateTask: (id: string, data: object) => updateTask(id, data),
+    completeTask: (projectId: string, id: string) =>
+      completeTask(projectId, id),
+    deleteTask: (projectId: string, id: string) => deleteTask(projectId, id),
   },
+}));
+const confirmAlert = vi.fn(async () => false);
+vi.mock("@raycast/api", async (original) => ({
+  ...(await original<object>()),
+  confirmAlert: () => confirmAlert(),
 }));
 
 import MyTasks from "../my-tasks";
@@ -154,5 +166,75 @@ describe("my-tasks command", () => {
       expect.objectContaining({ projectId: "p1", dueDate: expect.any(String) }),
     ]);
     expect(loadOpenTasksMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("my-tasks repeated presses", () => {
+  beforeEach(() => {
+    loadOpenTasksMock.mockReset();
+    loadOpenTasksMock.mockResolvedValue({
+      projects: [project],
+      tasks: [task({ id: "t1" }), task({ id: "t2" })],
+    });
+    updateTask.mockClear();
+    completeTask.mockClear();
+    deleteTask.mockClear();
+    confirmAlert.mockClear();
+    __toasts.length = 0;
+  });
+
+  async function opened() {
+    const renderer = await renderCommand(<MyTasks />);
+    await waitFor(
+      () => renderer.root.findByType(List).props.isLoading === false,
+    );
+    // The action of the nth task, in list order.
+    const press = (title: string, nth = 0) =>
+      void renderer.root
+        .findAllByType(Action)
+        .filter((a) => a.props.title === title)
+        [nth].props.onAction();
+    return { press };
+  }
+
+  const open = () => new Promise<never>(() => {});
+
+  it("completes a task once and leaves another task free", async () => {
+    completeTask.mockImplementationOnce(open);
+    const { press } = await opened();
+    await act(async () => {
+      press("Als Erledigt Markieren");
+      press("Als Erledigt Markieren");
+    });
+    await act(async () => press("Als Erledigt Markieren", 1));
+    expect(completeTask.mock.calls.map(([, id]) => id)).toEqual(["t1", "t2"]);
+    expect(__toasts.some((t) => t.style === "failure")).toBe(false);
+  });
+
+  it("says that a different change waits for the running one", async () => {
+    updateTask.mockImplementationOnce(open);
+    const { press } = await opened();
+    await act(async () => press("Morgen"));
+    await act(async () => press("Hoch"));
+    expect(updateTask).toHaveBeenCalledTimes(1);
+    expect(__toasts.at(-1)).toMatchObject({
+      style: "failure",
+      title: "Moment, die letzte Änderung läuft noch",
+    });
+  });
+
+  it("asks to delete once while the question is open", async () => {
+    let confirm!: (yes: boolean) => void;
+    confirmAlert.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (confirm = resolve)),
+    );
+    const { press } = await opened();
+    await act(async () => {
+      press("Aufgabe Löschen");
+      press("Aufgabe Löschen");
+    });
+    await act(async () => confirm(true));
+    expect(confirmAlert).toHaveBeenCalledTimes(1);
+    expect(deleteTask).toHaveBeenCalledTimes(1);
   });
 });

@@ -40,6 +40,8 @@ import { parseSearch, applySearch } from "./ticktick/search";
 import QuickAdd from "./quick-add";
 import EditTask from "./ticktick/edit-task";
 import { Stamped, formatAge, stamped } from "./lib/freshness";
+import { useOnce } from "./lib/use-once";
+import { showStillRunning } from "./ticktick/still-running";
 
 // ─── Sort ─────────────────────────────────────────────────────────────────────
 
@@ -145,14 +147,19 @@ function ShortcutsHelp() {
 
 // ─── Task Actions ─────────────────────────────────────────────────────────────
 
+// Runs a change of this task unless one is still running.
+type Change = (intent: string, action: () => Promise<void>) => Promise<void>;
+
 function TaskActions({
   task,
+  onChange,
   onPatch,
   onRemove,
   onRefresh,
   onToggleDetail,
 }: {
   task: TickTickTask;
+  onChange: Change;
   onPatch: (changes: Partial<TickTickTask>) => void;
   onRemove: () => void;
   onRefresh: () => void;
@@ -244,13 +251,18 @@ function TaskActions({
     }
   }
 
+  const setDue = (day: string | null) =>
+    onChange(`due:${day}`, () => quickSetDue(day));
+  const setPriority = (priority: 0 | 1 | 3 | 5) =>
+    onChange(`priority:${priority}`, () => quickSetPriority(priority));
+
   return (
     <ActionPanel>
       <ActionPanel.Section>
         <Action
           title="Als Erledigt Markieren"
           icon={{ source: Icon.Checkmark, tintColor: Color.Green }}
-          onAction={markComplete}
+          onAction={() => onChange("complete", markComplete)}
         />
         <Action
           title="Aufgabe Bearbeiten"
@@ -271,13 +283,13 @@ function TaskActions({
           title="Morgen"
           icon={Icon.ArrowRight}
           shortcut={{ modifiers: ["cmd"], key: "t" }}
-          onAction={() => quickSetDue(daysFromNow(1))}
+          onAction={() => setDue(daysFromNow(1))}
         />
         <Action
           title="Nächste Woche"
           icon={Icon.Clock}
           shortcut={Keyboard.Shortcut.Common.Save}
-          onAction={() => quickSetDue(daysFromNow(7))}
+          onAction={() => setDue(daysFromNow(7))}
         />
         <ActionPanel.Submenu
           // eslint-disable-next-line @raycast/prefer-title-case
@@ -288,17 +300,17 @@ function TaskActions({
           <Action
             title="Heute"
             icon={Icon.Circle}
-            onAction={() => quickSetDue(today())}
+            onAction={() => setDue(today())}
           />
           <Action
             title="Wochenende (Sa)"
             icon={Icon.Calendar}
-            onAction={() => quickSetDue(nextSaturday())}
+            onAction={() => setDue(nextSaturday())}
           />
           <Action
             title="Kein Datum"
             icon={Icon.Minus}
-            onAction={() => quickSetDue(null)}
+            onAction={() => setDue(null)}
           />
         </ActionPanel.Submenu>
       </ActionPanel.Section>
@@ -312,22 +324,22 @@ function TaskActions({
           <Action
             title="Hoch"
             icon={{ source: Icon.Circle, tintColor: Color.Red }}
-            onAction={() => quickSetPriority(5)}
+            onAction={() => setPriority(5)}
           />
           <Action
             title="Mittel"
             icon={{ source: Icon.Circle, tintColor: Color.Orange }}
-            onAction={() => quickSetPriority(3)}
+            onAction={() => setPriority(3)}
           />
           <Action
             title="Niedrig"
             icon={{ source: Icon.Circle, tintColor: Color.Blue }}
-            onAction={() => quickSetPriority(1)}
+            onAction={() => setPriority(1)}
           />
           <Action
             title="Keine"
             icon={{ source: Icon.Circle, tintColor: Color.SecondaryText }}
-            onAction={() => quickSetPriority(0)}
+            onAction={() => setPriority(0)}
           />
         </ActionPanel.Submenu>
       </ActionPanel.Section>
@@ -363,7 +375,7 @@ function TaskActions({
           icon={Icon.Trash}
           style={Action.Style.Destructive}
           shortcut={{ modifiers: ["ctrl"], key: "x" }}
-          onAction={deleteTask}
+          onAction={() => onChange("delete", deleteTask)}
         />
       </ActionPanel.Section>
     </ActionPanel>
@@ -381,6 +393,7 @@ function taskDetailMarkdown(task: TickTickTask): string {
 function TaskItem({
   task,
   project,
+  onChange,
   onPatch,
   onRemove,
   onRefresh,
@@ -388,6 +401,7 @@ function TaskItem({
 }: {
   task: TickTickTask;
   project: TickTickProject | undefined;
+  onChange: Change;
   onPatch: (changes: Partial<TickTickTask>) => void;
   onRemove: () => void;
   onRefresh: () => void;
@@ -442,6 +456,7 @@ function TaskItem({
       actions={
         <TaskActions
           task={task}
+          onChange={onChange}
           onPatch={onPatch}
           onRemove={onRemove}
           onRefresh={onRefresh}
@@ -480,6 +495,8 @@ export default function MyTasks() {
       return next;
     });
   }
+
+  const once = useOnce();
 
   const { data, isLoading, error, revalidate, mutate } = useCachedPromise(
     () =>
@@ -551,12 +568,22 @@ export default function MyTasks() {
     });
   }
 
+  async function changeTask(
+    taskId: string,
+    intent: string,
+    action: () => Promise<void>,
+  ) {
+    if (await once.run(action, { slot: taskId, intent })) return;
+    await showStillRunning();
+  }
+
   function renderTask(task: TickTickTask) {
     return (
       <TaskItem
         key={task.id}
         task={task}
         project={projectMap[task.projectId]}
+        onChange={(intent, action) => changeTask(task.id, intent, action)}
         onPatch={(changes) => patchTask(task.id, changes)}
         onRemove={() => removeTask(task.id)}
         onRefresh={revalidate}

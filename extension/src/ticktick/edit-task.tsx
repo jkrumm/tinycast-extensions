@@ -7,11 +7,12 @@ import {
   Toast,
   useNavigation,
 } from "@raycast/api";
-import { useState } from "react";
 import { client } from "./client";
 import { editPatch, EditValues } from "./edit";
 import { TickTickTask } from "./types";
 import { priorityLabel } from "./format";
+import { useOnce } from "../lib/use-once";
+import { showStillRunning } from "./still-running";
 
 interface Props {
   task: TickTickTask;
@@ -20,7 +21,7 @@ interface Props {
 
 export default function EditTask({ task, onDone }: Props) {
   const { pop } = useNavigation();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const once = useOnce();
 
   async function handleSubmit(values: EditValues) {
     if (!values.title.trim()) {
@@ -31,7 +32,6 @@ export default function EditTask({ task, onDone }: Props) {
       return;
     }
 
-    setIsSubmitting(true);
     try {
       const saved = await client.updateTask(task.id, editPatch(task, values));
       await showHUD(`Aktualisiert: ${saved.title}`);
@@ -43,18 +43,22 @@ export default function EditTask({ task, onDone }: Props) {
         title: "Fehler",
         message: String(e),
       });
-    } finally {
-      setIsSubmitting(false);
     }
+  }
+
+  async function submit(values: EditValues) {
+    const intent = JSON.stringify(values);
+    if (!(await once.run(() => handleSubmit(values), { intent })))
+      await showStillRunning();
   }
 
   return (
     <Form
       navigationTitle="Aufgabe bearbeiten"
-      isLoading={isSubmitting}
+      isLoading={once.busy}
       actions={
         <ActionPanel>
-          <Action.SubmitForm title="Speichern" onSubmit={handleSubmit} />
+          <Action.SubmitForm title="Speichern" onSubmit={submit} />
         </ActionPanel>
       }
     >

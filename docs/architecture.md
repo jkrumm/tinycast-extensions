@@ -37,6 +37,7 @@ usage) and the secrets chain (TickTick, Netgear, Victron) where useful.
 
 Shared: `lib/argo.ts` (bearer-authed fetch client, `prefs()`),
 `lib/secrets.ts` (Keychain → 1Password resolution chain, pure),
+`lib/use-once.ts` (one action at a time per slot: the TickTick forms and task actions),
 `lib/svg.ts` + `lib/chart/` (chart/hero/tile SVG library, pure — see the svg-charts skill), `lib/preferences.ts` (the
 `Preferences` interface, matches `package.json`'s `preferences` array).
 

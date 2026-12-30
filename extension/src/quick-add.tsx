@@ -15,11 +15,13 @@ import { defaultTarget } from "./ticktick/target";
 import { parse } from "./ticktick/parse";
 import { formatDue, priorityLabel } from "./ticktick/format";
 import { stamped } from "./lib/freshness";
+import { useOnce } from "./lib/use-once";
+import { showStillRunning } from "./ticktick/still-running";
 
 export default function QuickAdd() {
   const [input, setInput] = useState("");
   const [note, setNote] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const once = useOnce();
 
   const {
     data: projectsData,
@@ -56,7 +58,6 @@ export default function QuickAdd() {
       await showToast({ style: Toast.Style.Failure, title: "Titel fehlt" });
       return;
     }
-    setIsSubmitting(true);
     try {
       await client.createTask({
         title,
@@ -79,18 +80,21 @@ export default function QuickAdd() {
         title: "Fehler",
         message: String(e),
       });
-    } finally {
-      setIsSubmitting(false);
     }
+  }
+
+  async function submit() {
+    const intent = JSON.stringify([input, note]);
+    if (!(await once.run(handleSubmit, { intent }))) await showStillRunning();
   }
 
   return (
     <Form
       navigationTitle="Aufgabe hinzufügen"
-      isLoading={isSubmitting || isLoading}
+      isLoading={once.busy || isLoading}
       actions={
         <ActionPanel>
-          <Action title="Aufgabe Hinzufügen" onAction={handleSubmit} />
+          <Action title="Aufgabe Hinzufügen" onAction={submit} />
         </ActionPanel>
       }
     >

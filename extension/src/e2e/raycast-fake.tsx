@@ -129,11 +129,15 @@ const FormDropdown = Object.assign(makePassthrough("Form.Dropdown"), {
   Item: FormDropdownItem,
 });
 const FormCheckbox = makeLeaf("Form.Checkbox");
+const FormDatePicker = Object.assign(makeLeaf("Form.DatePicker"), {
+  Type: { Date: "date", DateTime: "date_time" } as const,
+});
 export const Form = Object.assign(makePassthrough("Form"), {
   TextField: FormTextField,
   TextArea: FormTextArea,
   Dropdown: FormDropdown,
   Checkbox: FormCheckbox,
+  DatePicker: FormDatePicker,
   Description: FormDescription,
   Separator: FormSeparator,
 });
