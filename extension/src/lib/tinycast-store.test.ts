@@ -1,5 +1,5 @@
-// scripts/tinycast-store.py and scripts/tinycast-install.sh (`make deploy`),
-// on temporary files: fake `security`, `pgrep`, `osascript` and `open` stand in
+// scripts/tinycast-store.py, scripts/tinycast-install.sh (`make deploy`) and
+// scripts/tinycast-status.py (`make status`), on temporary files: fake `security`, `pgrep`, `osascript` and `open` stand in
 // for the MacBook.
 
 import { afterAll, describe, expect, it } from "vitest";
@@ -41,6 +41,11 @@ const STORE = {
   caches: { abc: { data: "über", n: 1.5 } },
   localStorage: { "home-status": "x" },
 };
+
+const bloated = (base: typeof STORE) => ({
+  ...base,
+  caches: { big: { data: "x".repeat(600_000), n: 1 } },
+});
 
 const store = (file: string, args: string[]) =>
   spawnSync(
@@ -84,6 +89,23 @@ describe("tinycast-store.py", () => {
     expect(readFileSync(path, "utf8")).toContain("value-of-token");
   });
 
+  it("drops the caches and keeps everything else", () => {
+    const path = write(JSON.stringify(STORE));
+    expect(store(path, ["--drop-caches"]).status).toBe(0);
+    const { preferences, localStorage } = STORE;
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+      preferences,
+      localStorage,
+    });
+  });
+
+  it("asks for a cache drop only above the limit", () => {
+    const small = write(JSON.stringify(STORE));
+    const big = write(JSON.stringify(bloated(STORE)));
+    expect(store(small, ["--caches-over-limit"]).stdout).toBe("");
+    expect(store(big, ["--caches-over-limit"]).stdout).toBe("caches\n");
+  });
+
   it("has nothing to do without a store", () => {
     const r = store(join(tmp(), "none.json"), ["--list-secrets"]);
     expect([r.status, r.stdout]).toEqual([0, ""]);
@@ -98,6 +120,7 @@ describe("tinycast-install.sh", () => {
     /** The app exits only after this many one-second waits. */
     quitsAfter?: number;
     copyFails?: boolean;
+    bloated?: boolean;
   }) {
     const home = tmp();
     const support = join(
@@ -114,7 +137,7 @@ describe("tinycast-install.sh", () => {
     writeFileSync(join(installed, "package.json"), "same");
     writeFileSync(join(build, "package.json"), "same");
     writeFileSync(join(build, "command.js"), "new");
-    writeFileSync(data, JSON.stringify(STORE));
+    writeFileSync(data, JSON.stringify(opts.bloated ? bloated(STORE) : STORE));
     const app = join(home, "running");
     if (opts.running) writeFileSync(app, "");
     const calls = join(home, "calls");
@@ -154,6 +177,7 @@ describe("tinycast-install.sh", () => {
         JSON.parse(readFileSync(data, "utf8")).preferences,
       ),
       copied: existsSync(join(installed, "command.js")),
+      hasCaches: "caches" in JSON.parse(readFileSync(data, "utf8")),
     };
   }
 
@@ -164,6 +188,13 @@ describe("tinycast-install.sh", () => {
     expect(r.preferences).toEqual(["netgearHost"]);
     expect(r.copied).toBe(true);
     expect(r.output).not.toContain("value-of");
+  });
+
+  it("drops the caches of a store above the limit, and only then", () => {
+    const big = install({ running: true, bloated: true });
+    expect([big.status, big.hasCaches]).toEqual([0, false]);
+    expect(big.calls).toBe("quit\nopen -g -a Tinycast\n");
+    expect(install({ running: true }).hasCaches).toBe(true);
   });
 
   it("does not start an app that was not running", () => {
@@ -197,5 +228,35 @@ describe("tinycast-install.sh", () => {
     const r = install({ running: true, copyFails: true });
     expect(r.status).toBe(12);
     expect(r.calls).toBe("quit\nopen -g -a Tinycast\n");
+  });
+});
+
+describe("tinycast-status.py", () => {
+  function status(bytes: number) {
+    const home = tmp();
+    const dir = join(
+      home,
+      "Library/Application Support/com.abueammar.tinycast/extension-data",
+    );
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "jkrumm.json"),
+      JSON.stringify({ caches: { "big-one": { data: "x".repeat(bytes) } } }),
+    );
+    return spawnSync("python3", [join(SCRIPTS, "tinycast-status.py")], {
+      encoding: "utf8",
+      env: { ...process.env, HOME: home },
+    });
+  }
+
+  it("exits 1 on a 600 KB store and names the largest entries", () => {
+    const r = status(600_000);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain("caches/big-one");
+    expect(r.stdout).not.toContain("xxxx");
+  });
+
+  it("exits 0 on a small store", () => {
+    expect(status(100).status).toBe(0);
   });
 });

@@ -10,7 +10,7 @@ import {
   showToast,
   Keyboard,
 } from "@raycast/api";
-import { useCachedPromise } from "@raycast/utils";
+import { useCachedPromise, usePromise } from "@raycast/utils";
 import {
   VictronHistoryView,
   loadConsumption,
@@ -212,32 +212,30 @@ export default function VanPower() {
   // argument so a finished live read re-triggers the load.
   // A landed result (or error) is required too, not only an idle hook.
   const liveDone = !isLoading && (data !== undefined || error !== undefined);
-  const history = useCachedPromise(
+  // The histories already lie in files, so they get no second copy in
+  // Tinycast's cache (usePromise, not useCachedPromise).
+  const history = usePromise(
     (ready: boolean) =>
       ready ? loadVictronHistory() : Promise.resolve(NO_HISTORY),
     [liveDone],
-    {
-      keepPreviousData: true,
-      execute: liveDone,
-      onError: () => {},
-    },
+    { execute: liveDone, onError: () => {} },
   );
   // What the store holds paints on the first frame; a landed read replaces it.
-  const cached = useCachedPromise(loadVictronCache, [], { onError: () => {} });
+  const cached = usePromise(loadVictronCache, [], { onError: () => {} });
   const victron = history.data ?? cached.data;
   // The two weeks of consumption come from the logs plus what the stores hold:
-  // computed from the cache on the first frame, again when the live reading
+  // computed from the stores on the first frame, again when the live reading
   // lands and when the Victron read has merged the day's charger current in.
-  const consumption = useCachedPromise(
+  const consumption = usePromise(
     (liveAt: number, victronAt: number) =>
       loadConsumption(Math.max(Date.now(), liveAt, victronAt)),
     [data?.fetchedAt ?? 0, victron?.updatedAt ?? 0],
-    { keepPreviousData: true, onError: () => {} },
+    { onError: () => {} },
   );
-  const sampler = useCachedPromise(
+  const sampler = usePromise(
     () => loadSamplerState().catch(() => undefined),
     [],
-    { keepPreviousData: true, onError: () => {} },
+    { onError: () => {} },
   );
   const markdown = useMemo(
     () =>

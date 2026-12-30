@@ -102,6 +102,10 @@ scripts/                     status, screenshot and van-sampler build scripts
 - **Load data with `useCachedPromise` and `keepPreviousData`**, not `usePromise`: a cold open is a blank pane
   otherwise. The value is plain JSON without secrets. An effect that acts on it waits for `!isLoading` and no
   `error`, so a cached value never triggers a device action (`netgear.tsx`'s auto-unlock is the reference).
+- **No saved cache for menu bar items or for data that has a file**: Tinycast rewrites its whole store on
+  every write. Use `usePromise`; a menu bar item shows its last value from LocalStorage first, written only
+  when it changed where it can (`runner/run.ts`). `ticktick-menu-bar` and `claude-usage-menu-bar` do not
+  follow this yet.
 - **Nothing that must keep running lives in a Tinycast command.** A closed view's JS is killed, and background
   commands stop while any view is open; such work is a launchd job under `jobrun`.
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""The secrets left in the launcher's store for the `jkrumm` extension.
+"""Cleans the launcher's store for the `jkrumm` extension.
 
 Versions before this one had password preferences, which Tinycast keeps as
 plain JSON beside its caches. The app rewrites the file whole from memory, so
 edit it only while Tinycast is not running (scripts/tinycast-install.sh).
 
-  --list-secrets   print the names it holds, one per line
-  --drop-secrets   remove them, keep everything else
+  --list-secrets        print the names it holds, one per line
+  --drop-secrets        remove them, keep everything else
+  --caches-over-limit   print "caches" if the file is over the limit and holds some
+  --drop-caches         remove the caches entry, keep everything else
 
 Prints key names, never values. stdlib only.
 """
@@ -19,6 +21,8 @@ import tempfile
 from pathlib import Path
 
 SECRET_KEYS = ("apiToken", "netgearPassword", "victronKey")
+# Every write by the extension rewrites the whole file (also read by tinycast-status.py).
+STORE_LIMIT_BYTES = 500_000
 STORE = Path.home() / "Library/Application Support/com.abueammar.tinycast/extension-data/jkrumm.json"
 
 
@@ -57,10 +61,24 @@ def main() -> int:
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--list-secrets", action="store_true")
     action.add_argument("--drop-secrets", action="store_true")
+    action.add_argument("--caches-over-limit", action="store_true")
+    action.add_argument("--drop-caches", action="store_true")
     parser.add_argument("--file", type=Path, default=STORE)
     args = parser.parse_args()
 
     data, found = load(args.file)
+    if args.caches_over_limit:
+        if data and data.get("caches") and args.file.stat().st_size > STORE_LIMIT_BYTES:
+            print("caches")
+        return 0
+    if args.drop_caches:
+        if not data or "caches" not in data:
+            print("tinycast-store: no caches stored")
+            return 0
+        del data["caches"]
+        replace(args.file, data)
+        print("tinycast-store: removed the caches")
+        return 0
     if args.list_secrets:
         for key in found:
             print(key)

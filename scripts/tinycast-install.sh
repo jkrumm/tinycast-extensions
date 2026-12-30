@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The install half of `make deploy`: copy the build into Tinycast's installed extension, and drop the
-# password preferences an older version left in its store. Tinycast rewrites that store whole from
-# memory, so it is edited only while the app is gone, and one quit serves that and a changed manifest.
+# The install half of `make deploy`: copy the build into Tinycast's installed extension, drop the
+# password preferences an older version left in its store, and drop its caches when the store is over
+# its size limit. Tinycast rewrites that store whole from memory, so it is edited only while the app
+# is gone, and one quit serves those and a changed manifest.
 set -euo pipefail
 
 build="$1"
@@ -28,6 +29,7 @@ done
 "$(dirname "$store_script")/van-logs-copy.sh"
 
 held="$(python3 "$store_script" --list-secrets)" || die "cannot read Tinycast's store, nothing was changed"
+bloated="$(python3 "$store_script" --caches-over-limit)" || die "cannot read Tinycast's store, nothing was changed"
 manifest_changed=0
 cmp -s "$build/package.json" "$installed/package.json" || manifest_changed=1
 
@@ -39,7 +41,7 @@ running() {
   return "$status"
 }
 
-if { [ -n "$held" ] || [ "$manifest_changed" = 1 ]; } && running; then
+if { [ -n "$held$bloated" ] || [ "$manifest_changed" = 1 ]; } && running; then
   echo "tinycast-install: quitting Tinycast"
   osascript -e 'quit app "Tinycast"'
   # From here on every exit reopens it, also a failed copy. `open` does nothing to an app that is
@@ -62,5 +64,6 @@ if { [ -n "$held" ] || [ "$manifest_changed" = 1 ]; } && running; then
 fi
 
 [ -z "$held" ] || python3 "$store_script" --drop-secrets
+[ -z "$bloated" ] || python3 "$store_script" --drop-caches
 rsync -a --delete --exclude '*.map' "$build/" "$installed/"
 echo "Deployed to $installed"

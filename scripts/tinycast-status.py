@@ -4,7 +4,8 @@
 Reads Tinycast's own persisted state — background command metadata,
 the netgear-watchdog event log, the van sampler's state files and background
 readings, the tail of the extension's own netgear.log, LocalStorage key sizes,
-and a deployed-vs-built sha1 check — since `console.log` is compiled out of the
+a deployed-vs-built sha1 check, and the store's size (exit 1 above the limit
+in tinycast-store.py) — since `console.log` is compiled out of the
 release app (see .claude/skills/tinycast/SKILL.md § Debugging). Never prints
 `preferences` (may contain secrets).
 
@@ -12,6 +13,7 @@ stdlib only, run via `make status`.
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 import sys
@@ -34,6 +36,39 @@ VAN_LOG_TAIL = 5
 INSTALLED_EXT_DIR = APP_SUPPORT / "extensions" / EXTENSION_NAME
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BUILD_DIR = REPO_ROOT / "extension" / "build"
+
+
+def store_limit_bytes() -> int:
+    sys.dont_write_bytecode = True
+    path = Path(__file__).with_name("tinycast-store.py")
+    spec = importlib.util.spec_from_file_location("tinycast_store", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.STORE_LIMIT_BYTES
+
+
+def print_store_size(data: dict) -> bool:
+    """False when the store is over the limit. Prints names and sizes, never values."""
+    print()
+    print("== Store size ==")
+    if not DATA_FILE.exists():
+        print("  no store yet")
+        return True
+    size = DATA_FILE.stat().st_size
+    limit = store_limit_bytes()
+    print(f"  {size} bytes (limit {limit})")
+    if size <= limit:
+        return True
+    entries = [
+        (raw_value_size(value), f"{section}/{name}")
+        for section, values in data.items()
+        if isinstance(values, dict)
+        for name, value in values.items()
+    ]
+    print("  OVER THE LIMIT, largest entries (make deploy drops the caches):")
+    for entry_size, name in sorted(entries, reverse=True)[:5]:
+        print(f"    {name}: {entry_size} bytes")
+    return False
 
 
 def apple_epoch_to_local(seconds: float) -> str:
@@ -271,7 +306,7 @@ def main() -> int:
     print_local_storage_sizes(local_storage)
     print_speed_test_history_count(local_storage)
     print_deploy_check()
-    return 0
+    return 0 if print_store_size(data) else 1
 
 
 if __name__ == "__main__":

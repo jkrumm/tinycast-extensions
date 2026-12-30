@@ -31,9 +31,8 @@ interface PromiseResult<T> extends AsyncState<T> {
   ) => Promise<void>;
 }
 
-// Shared by useCachedPromise/usePromise — both differ from real
-// @raycast/utils only in caching-across-command-launches, which this
-// in-process test harness has no notion of anyway.
+// Shared by useCachedPromise/usePromise. Caching across command launches has no
+// notion in this in-process harness.
 function usePromiseLike<T, Args extends unknown[]>(
   fn: (...args: Args) => Promise<T>,
   args: Args,
@@ -108,12 +107,13 @@ export function useCachedPromise<T, Args extends unknown[] = []>(
   return usePromiseLike(fn, args, options);
 }
 
+// The real usePromise always keeps the last data while it runs again.
 export function usePromise<T, Args extends unknown[] = []>(
   fn: (...args: Args) => Promise<T>,
   args: Args = [] as unknown as Args,
   options?: PromiseOptions<T>,
 ): PromiseResult<T> {
-  return usePromiseLike(fn, args, options);
+  return usePromiseLike(fn, args, { ...options, keepPreviousData: true });
 }
 
 export function useFetch<T>(

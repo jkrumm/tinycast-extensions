@@ -183,7 +183,7 @@ secrets-clear: ## Remove cached Keychain entries (forces re-resolution from 1Pas
 	-security delete-generic-password -s $(SECRETS_SERVICE) -a victronKey
 	@echo "Cleared cached secrets from Keychain (service: $(SECRETS_SERVICE))."
 
-status: ## Debug readout: command metadata, watchdog log, LocalStorage sizes, deployed-vs-built check
+status: ## Debug readout: command metadata, watchdog log, LocalStorage sizes, deployed-vs-built check; fails on a store over its size limit
 	python3 scripts/tinycast-status.py
 
 NETGEAR_LOG := $(HOME)/Library/Application Support/com.abueammar.tinycast/extension-support/jkrumm/netgear.log

@@ -6,7 +6,7 @@ import {
   launchCommand,
   showHUD,
 } from "@raycast/api";
-import { useCachedPromise } from "@raycast/utils";
+import { usePromise } from "@raycast/utils";
 import { formatAge } from "./lib/freshness";
 import { runNamiPresence, runScene } from "./home/actions";
 import {
@@ -17,15 +17,18 @@ import {
   sensorUnreachable,
   someoneHomeTitle,
 } from "./home/format";
-import { loadMenuBar } from "./home/run";
+import { loadMenuBar, readMenuBar } from "./home/run";
 import { menuClimateLine } from "./home/climate";
 
 export default function HomeMenuBar() {
-  const { data, isLoading, revalidate } = useCachedPromise(
-    () => loadMenuBar(),
-    [],
-    { keepPreviousData: true },
-  );
+  // No useCachedPromise: its cache would rewrite Tinycast's store on every run.
+  const last = usePromise(() => readMenuBar());
+  const {
+    data: fresh,
+    isLoading,
+    revalidate,
+  } = usePromise(() => loadMenuBar());
+  const data = fresh ?? last.data;
   const status = data?.status?.status ?? null;
   const climate = status?.climate ?? null;
   const lines = climateLines(climate);

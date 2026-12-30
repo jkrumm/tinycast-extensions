@@ -143,6 +143,7 @@ re-exports it alongside the two argo-backed fetchers used at runtime.
 Tinycast keeps preferences, `password` ones too, as plain JSON in `extension-data/jkrumm.json`, beside
 the caches. So the extension declares none and reads the Keychain. It also rewrites that file whole from
 memory, so `scripts/tinycast-install.sh` edits it (`scripts/tinycast-store.py`) only while the app is gone.
+The same step drops the caches when the file is over the limit in that script, and `make status` fails then.
 
 ## Why `lib/secrets.ts` never imports `@raycast/api`
 

@@ -1,9 +1,9 @@
 import { Color, Icon, MenuBarExtra, showHUD } from "@raycast/api";
-import { useCachedPromise } from "@raycast/utils";
+import { usePromise } from "@raycast/utils";
 import { menuBarDot, toDataUri } from "./lib/svg";
 import { RunnerChoice, runnerMenu } from "./runner/menu";
 import { RunnerState } from "./runner/parse";
-import { applyRunner, loadRunner } from "./runner/run";
+import { applyRunner, readLastRunner, refreshRunner } from "./runner/run";
 
 const ICONS: Record<RunnerState, string> = {
   serving: toDataUri(menuBarDot({ filled: true })),
@@ -12,11 +12,14 @@ const ICONS: Record<RunnerState, string> = {
 };
 
 export default function RunnerMenuBar() {
-  const { data, isLoading, revalidate } = useCachedPromise(
-    () => loadRunner(),
-    [],
-    { keepPreviousData: true },
-  );
+  // No useCachedPromise: its cache would rewrite Tinycast's store on every run.
+  const last = usePromise(readLastRunner);
+  const {
+    data: fresh,
+    isLoading,
+    revalidate,
+  } = usePromise(() => refreshRunner());
+  const data = fresh ?? last.data;
   const menu = data ? runnerMenu(data) : null;
 
   const choice = ({ title, args, checked }: RunnerChoice) => (

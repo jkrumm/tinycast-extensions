@@ -1,14 +1,17 @@
 // The one impure part of the Runner menu bar: spawns
-// `~/.local/bin/runner-mode` (dotfiles, MacBook only).
+// `~/.local/bin/runner-mode` (dotfiles, MacBook only) and keeps the last
+// reading in LocalStorage.
 
+import { LocalStorage } from "@raycast/api";
 import { execFile } from "child_process";
 import { homedir } from "os";
 import { PATH } from "../usage/local";
-import { parseStatus, RunnerReading } from "./parse";
+import { parseStatus, parseStored, RunnerReading } from "./parse";
 
 const BIN = `${homedir()}/.local/bin/runner-mode`;
-// A hung run ends inside the 15 s refresh interval.
+// A hung run ends well inside the 60 s refresh interval.
 const TIMEOUT_MS = 12_000;
+const LAST_KEY = "runner-last";
 
 // Port: stdout on exit 0; rejects with the CLI's stderr or the spawn error.
 export type RunRunner = (args: string[]) => Promise<string>;
@@ -41,6 +44,27 @@ export async function loadRunner(
   } catch (error) {
     return { ok: false, error: message(error) };
   }
+}
+
+const readRaw = (): Promise<string | undefined> =>
+  LocalStorage.getItem<string>(LAST_KEY).catch(() => undefined);
+
+// What the menu bar shows while a load runs.
+export async function readLastRunner(): Promise<RunnerReading | null> {
+  const raw = await readRaw();
+  return raw ? parseStored(raw) : null;
+}
+
+// Loads a reading and keeps it. Tinycast rewrites its whole store on every
+// write, so an unchanged reading writes nothing.
+export async function refreshRunner(
+  run: RunRunner = runRunner,
+): Promise<RunnerReading> {
+  const reading = await loadRunner(run);
+  const json = JSON.stringify(reading);
+  if (json !== (await readRaw()))
+    await LocalStorage.setItem(LAST_KEY, json).catch(() => undefined);
+  return reading;
 }
 
 export async function applyRunner(

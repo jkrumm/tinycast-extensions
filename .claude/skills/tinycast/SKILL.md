@@ -584,8 +584,10 @@ No component shows a spinner while a promise resolves (see above), so a bare
 `usePromise` paints a blank Detail/List/Grid on every cold open — every
 command that loads data uses `useCachedPromise` (`@raycast/utils`) instead:
 the last successful result is persisted (see § Debugging) and paints
-instantly, then a background revalidation runs. Pattern used throughout this
-repo:
+instantly, then a background revalidation runs. The exception, since the
+store is rewritten whole on every write: menu bar items and data that already
+lies in a file use `usePromise` (AGENTS.md § Code rules). Pattern for the
+rest:
 
 ```ts
 const { data, isLoading, revalidate } = useCachedPromise(loadThing, [], {

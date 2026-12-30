@@ -16,7 +16,7 @@ export interface RunnerStatus {
   factoryLastSeen: string | null;
 }
 
-// Plain JSON, so useCachedPromise can persist it.
+// Plain JSON: the menu bar keeps the last one in LocalStorage.
 export type RunnerReading =
   { ok: true; status: RunnerStatus } | { ok: false; error: string };
 
@@ -27,6 +27,25 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 const oneOf = <T extends string>(values: readonly T[], v: unknown): v is T =>
   values.includes(v as T);
+
+// The reading kept in LocalStorage, checked like a fresh one; null when it
+// does not fit (an older shape, a damaged value).
+export function parseStored(json: string): RunnerReading | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw)) return null;
+  if (raw.ok === false)
+    return typeof raw.error === "string" ? failed(raw.error) : null;
+  if (raw.ok !== true || !isRecord(raw.status)) return null;
+  const reading = parseStatus(
+    JSON.stringify({ ...raw.status, schema: RUNNER_SCHEMA }),
+  );
+  return reading.ok ? reading : null;
+}
 
 export function parseStatus(stdout: string): RunnerReading {
   let raw: unknown;

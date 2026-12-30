@@ -332,6 +332,18 @@ export async function namiPresence(
   }
 }
 
+// What the menu bar shows while a load runs: the last status and scene list.
+export async function readMenuBar(
+  statusStore: StatusStore = localStorageStatus,
+  homeStore: HomeStore = localStorageHome,
+): Promise<MenuBarData> {
+  const [status, home] = await Promise.all([
+    statusStore.read().catch(() => null),
+    homeStore.read().catch(() => null),
+  ]);
+  return { status, scenes: home?.scenes ?? [], climate: null, error: null };
+}
+
 // The menu bar's one loader. Never rejects: a failed status keeps the
 // last-known reading and reports the friendly error beside it.
 export async function loadMenuBar(
