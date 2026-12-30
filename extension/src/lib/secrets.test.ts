@@ -25,38 +25,13 @@ class FakeRunner implements SecretRunner {
 const REF = "op://common/api/SECRET";
 
 describe("resolveSecret", () => {
-  it("returns the override without touching Keychain or 1Password", async () => {
-    const runner = new FakeRunner();
-    const value = await resolveSecret({
-      key: "apiToken",
-      ref: REF,
-      override: "  overridden  ",
-      runner,
-    });
-    expect(value).toBe("  overridden  ");
-    expect(runner.calls).toHaveLength(0);
-  });
-
-  it("ignores a blank override and falls through to Keychain", async () => {
-    const runner = new FakeRunner({
-      "/usr/bin/security find-generic-password": "from-keychain\n",
-    });
-    const value = await resolveSecret({
-      key: "apiToken",
-      ref: REF,
-      override: "   ",
-      runner,
-    });
-    expect(value).toBe("from-keychain");
-  });
-
-  it("falls back to Keychain when no override is set", async () => {
+  it("takes the Keychain answer and does not ask 1Password", async () => {
     const runner = new FakeRunner({
       "/usr/bin/security find-generic-password": "cached-token\n",
     });
     const value = await resolveSecret({ key: "apiToken", ref: REF, runner });
     expect(value).toBe("cached-token");
-    expect(runner.calls).toHaveLength(1);
+    expect(runner.calls.map((c) => c.bin)).toEqual(["/usr/bin/security"]);
   });
 
   it("falls back to 1Password when Keychain is empty, then caches it", async () => {
@@ -119,56 +94,36 @@ describe("resolveSecret", () => {
 });
 
 describe("getSecret", () => {
-  it("picks the apiToken override and ref from preferences", async () => {
-    const runner = new FakeRunner();
-    const value = await getSecret(
-      "apiToken",
-      {
-        apiToken: "tok",
-        apiTokenRef: REF,
-        netgearPasswordRef: "op://Private/x",
-        victronKeyRef: "op://Private/v",
-      },
-      runner,
-    );
-    expect(value).toBe("tok");
-  });
+  const prefs = {
+    apiTokenRef: "op://v/api/field",
+    netgearPasswordRef: "op://v/router/field",
+    victronKeyRef: "op://v/victron/field",
+  };
 
-  it("picks the netgearPassword override and ref from preferences", async () => {
+  it.each([
+    ["apiToken", prefs.apiTokenRef],
+    ["netgearPassword", prefs.netgearPasswordRef],
+    ["victronKey", prefs.victronKeyRef],
+  ] as const)(
+    "resolves %s by its Keychain account and ref",
+    async (key, ref) => {
+      const runner = new FakeRunner({
+        "/usr/bin/security find-generic-password": new Error("not found"),
+        "/opt/homebrew/bin/op read": "from-op\n",
+        "/usr/bin/security add-generic-password": "",
+      });
+      expect(await getSecret(key, prefs, runner)).toBe("from-op");
+      expect(runner.calls[0].args).toContain(key);
+      expect(runner.calls[1].args).toContain(ref);
+    },
+  );
+
+  it("reads no setting: a password left in the preferences is ignored", async () => {
     const runner = new FakeRunner({
-      "/usr/bin/security find-generic-password": "router-pw\n",
+      "/usr/bin/security find-generic-password": "from-keychain\n",
     });
-    const value = await getSecret(
-      "netgearPassword",
-      {
-        apiTokenRef: REF,
-        netgearPassword: undefined,
-        netgearPasswordRef: "op://Private/Netgear M2 Jo/Admin Passwort",
-        victronKeyRef: "op://Private/v",
-      },
-      runner,
-    );
-    expect(value).toBe("router-pw");
-  });
-
-  it("resolves victronKey through its own override, Keychain account and ref", async () => {
-    const prefs = {
-      apiTokenRef: REF,
-      netgearPasswordRef: "op://Private/x",
-      victronKeyRef: "op://Private/Solar Camper Victron/Instant Readout Key",
-    };
-    expect(await getSecret("victronKey", { ...prefs, victronKey: "k" })).toBe(
-      "k",
-    );
-
-    const runner = new FakeRunner({
-      "/usr/bin/security find-generic-password": new Error("not found"),
-      "/opt/homebrew/bin/op read": "from-op\n",
-      "/usr/bin/security add-generic-password": "",
-    });
-    expect(await getSecret("victronKey", prefs, runner)).toBe("from-op");
-    expect(runner.calls[0].args).toContain("victronKey");
-    expect(runner.calls[1].args).toContain(prefs.victronKeyRef);
+    const stale = { ...prefs, apiToken: "from-setting" };
+    expect(await getSecret("apiToken", stale, runner)).toBe("from-keychain");
   });
 });
 

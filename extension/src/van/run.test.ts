@@ -12,6 +12,7 @@ import { environment } from "@raycast/api";
 import { HELPER_FULL } from "./fixtures";
 import { helperPath, readVan, runVictronAll } from "./run";
 import { configureVanRuntime, vanRuntime } from "./runtime";
+import { TEST_VICTRON_KEY } from "./test-env";
 
 let dir: string;
 beforeAll(() => {
@@ -72,7 +73,7 @@ describe("the helper path", () => {
     process.env.VAN_BLE_BIN = path;
     await runVictronAll({ history: false });
     expect(readFileSync(seen, "utf8")).toBe(
-      `--victron-all --skip-history\n${vanRuntime().preferences.victronKey}`,
+      `--victron-all --skip-history\n${TEST_VICTRON_KEY}`,
     );
   });
 

@@ -7,13 +7,12 @@
 // `postForm` guard below), and this never runs `networkQuality` (that costs
 // real metered data — speed-test renders whatever's already in history).
 //
-// The one exception to "hit the real thing": `lib/secrets`'s `getSecret` is
-// re-pointed to a Keychain-only lookup (no 1Password `op read` fallback) —
-// this repo's own rules forbid `op` calls on some hosts entirely (hangs on a
-// biometric prompt nothing can answer), so a live run with no Keychain entry
-// cached just sees the same "unavailable" error the real extension would
-// show a user who hasn't run `make secrets` yet, rather than risking a hang.
-import { describe, it, expect, vi, beforeAll } from "vitest";
+// The one exception to "hit the real thing": secrets come from a Keychain-only
+// runner (no 1Password `op read` fallback) — this repo's own rules forbid `op`
+// calls on some hosts entirely (hangs on a biometric prompt nothing can
+// answer), so a live run with no Keychain entry just sees the same
+// "unavailable" error the real extension would show before `make secrets`.
+import { describe, it, expect, beforeAll } from "vitest";
 import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import React from "react";
@@ -23,41 +22,22 @@ import { renderCommand, waitFor, assertNoBadSubstrings } from "./render";
 const LIVE = process.env.E2E_LIVE === "1";
 const OUT_DIR = "/tmp/tinycast-e2e";
 
-vi.mock("../lib/secrets", async () => {
-  const actual =
-    await vi.importActual<typeof import("../lib/secrets")>("../lib/secrets");
-  const { execFile } = await import("child_process");
-  const { promisify } = await import("util");
-  const execFileAsync = promisify(execFile);
-
-  async function keychainOnly(key: "apiToken" | "netgearPassword") {
-    try {
-      const { stdout } = await execFileAsync("/usr/bin/security", [
-        "find-generic-password",
-        "-s",
-        "tinycast-extensions",
-        "-a",
-        key,
-        "-w",
-      ]);
-      const value = stdout.trim();
-      if (value) return value;
-    } catch {
-      // fall through to the same error the real chain throws
-    }
-    throw new actual.SecretUnavailableError(key);
-  }
-
-  return { ...actual, getSecret: keychainOnly };
-});
-
 function writeOutput(name: string, content: string): void {
   mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(join(OUT_DIR, `${name}.md`), content, "utf8");
 }
 
 describe.skipIf(!LIVE)("live e2e (E2E_LIVE=1, read-only, real sources)", () => {
-  beforeAll(() => {
+  beforeAll(async () => {
+    const secrets = await import("../lib/secrets");
+    const system = new secrets.SystemSecretRunner();
+    // Replaces the fake runner of van/test-env.ts.
+    secrets.setDefaultSecretRunner({
+      exec: (bin, args) =>
+        bin === "/usr/bin/security" && args[0] === "find-generic-password"
+          ? system.exec(bin, args)
+          : Promise.reject(new Error(`${bin} ${args[0]}: not in a live run`)),
+    });
     mkdirSync(OUT_DIR, { recursive: true });
   });
 

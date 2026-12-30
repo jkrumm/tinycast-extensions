@@ -40,7 +40,7 @@ wrong Bluetooth write is irreversible.
 make install   # bun install --frozen-lockfile
 make check     # helpers, bun check (types), eslint, prettier, vitest, e2e render harness: green is the bar
                # a helper is rebuilt and selftested only when its main.swift is newer than the binary
-make deploy    # MacBook: build, copy into the installed extension, restart Tinycast if the manifest changed
+make deploy    # MacBook: build, copy into the installed extension, restart Tinycast if the manifest changed or its store holds a password
                # first run only: copies the van logs to their folder (scripts/van-logs-copy.sh, docs/van.md)
 make version   # the commit the installed extension came from (asks the MacBook when run elsewhere)
 make status    # deployed vs built, background state, watchdog and sampler logs
@@ -107,8 +107,11 @@ scripts/                     status, screenshot and van-sampler build scripts
 
 ## Secrets
 
-`lib/secrets.ts` resolves `apiToken`, `netgearPassword` and `victronKey`: preference override, then Keychain
-(service `tinycast-extensions`), then `op read` on the matching `*Ref` preference, cached into the Keychain.
+`lib/secrets.ts` resolves `apiToken`, `netgearPassword` and `victronKey`: Keychain (service
+`tinycast-extensions`), then `op read` on the matching `*Ref` preference, cached into the Keychain. No
+preference holds a secret, because Tinycast stores preferences as plain JSON; another value goes in with
+`make secrets`. `make deploy` stops unless the Keychain has all three, and removes what an older version
+left in the store (`scripts/tinycast-install.sh`). Tests swap the default runner (`setDefaultSecretRunner`).
 `make secrets` seeds the Keychain with one biometric pass, `make secrets-clear` drops it. The launchd jobs read
 the Keychain only, because nobody can answer a prompt there. A new secret needs a `*Ref` preference with an
 `op://` default and an entry in `make secrets`.

@@ -36,7 +36,7 @@ usage) and the secrets chain (TickTick, Netgear, Victron) where useful.
 | `hub` | view | `src/hub.tsx` | reads every feature module above, one tile each | all of the above, loaded independently per tile |
 
 Shared: `lib/argo.ts` (bearer-authed fetch client, `prefs()`),
-`lib/secrets.ts` (override → Keychain → 1Password resolution chain, pure),
+`lib/secrets.ts` (Keychain → 1Password resolution chain, pure),
 `lib/svg.ts` + `lib/chart/` (chart/hero/tile SVG library, pure — see the svg-charts skill), `lib/preferences.ts` (the
 `Preferences` interface, matches `package.json`'s `preferences` array).
 
@@ -45,14 +45,14 @@ Shared: `lib/argo.ts` (bearer-authed fetch client, `prefs()`),
 ```
 TickTick commands
   └─ ticktick/client.ts
-       └─ lib/argo.ts (argoFetch, bearer from prefs().apiToken)
+       └─ lib/argo.ts (argoFetch, bearer from getSecret("apiToken"), see below)
             └─ {baseUrl}/ticktick/*
 
 Claude usage commands
   ├─ usage/quota.ts
   │    └─ argo /agents/overview + usage/local.ts (claude-account usage --json)
   └─ usage/spend.ts
-       └─ lib/argo.ts (argoFetch, bearer from prefs().apiToken)
+       └─ lib/argo.ts (argoFetch, bearer from getSecret("apiToken"), see below)
             └─ {baseUrl}/usage/timeseries, {baseUrl}/usage/summary
        └─ usage/aggregate.ts (pure: today = last UTC-day bucket, 7d = sum)
 
@@ -114,7 +114,6 @@ Victron on-device data (after the live read of Van Power, and the sampler's top-
 
 Every command's secret (TickTick/usage bearer token, Netgear admin password, Victron key)
   └─ lib/secrets.ts: resolveSecret()/getSecret()
-       ├─ preference override, if set
        ├─ security find-generic-password -s tinycast-extensions -a <key>
        └─ op read <ref> --account tkrumm  (caches the result into Keychain)
 ```
@@ -137,6 +136,12 @@ it (even transitively through `lib/argo.ts`) fails to resolve under vitest.
 `usage/aggregate.ts` holds the pure `aggregateSpend()` logic with zero
 `@raycast/api` dependency so it can be unit-tested directly; `usage/spend.ts`
 re-exports it alongside the two argo-backed fetchers used at runtime.
+
+## Why no preference holds a secret
+
+Tinycast keeps preferences, `password` ones too, as plain JSON in `extension-data/jkrumm.json`, beside
+the caches. So the extension declares none and reads the Keychain. It also rewrites that file whole from
+memory, so `scripts/tinycast-install.sh` edits it (`scripts/tinycast-store.py`) only while the app is gone.
 
 ## Why `lib/secrets.ts` never imports `@raycast/api`
 

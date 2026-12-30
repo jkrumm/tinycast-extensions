@@ -22,8 +22,8 @@ export function dashboardUrl(baseUrl: string): string {
 export const documentsUrl = (): string =>
   `${dashboardUrl(prefs().baseUrl)}/documents`;
 
-// The bearer token is resolved through lib/secrets.ts (override → Keychain →
-// 1Password) rather than read straight off the preference, so async.
+// The bearer token is resolved through lib/secrets.ts (Keychain →
+// 1Password), never a preference, so async.
 async function authHeader(): Promise<Record<string, string>> {
   const token = await getSecret("apiToken", prefs());
   return {

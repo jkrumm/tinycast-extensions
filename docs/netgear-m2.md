@@ -704,8 +704,9 @@ Tests steer it through `startFakeRouter({ port?, password, delays, clock? })`, w
 `state.ignoreConnect = true` makes connects accepted no-ops (a wedged router, cleared by a
 reboot), `state.acceptedShutdownValues` exercises the reboot fallback and refusal paths.
 
-**Click-testing.** Set the **Netgear Host** preference to `http://127.0.0.1:8188` and **Netgear
-Password** to `fake` (SIM PIN `1234`), and reset both afterwards.
+**Click-testing.** Set the **Netgear Host** preference to `http://127.0.0.1:8188` (SIM PIN `1234`) and
+reset it afterwards. The view takes the admin password from the Keychain, so start the fake with that one:
+`FAKE_ROUTER_PASSWORD="$(security find-generic-password -s tinycast-extensions -a netgearPassword -w)" make fake-router`.
 
 - The launchd watchdog does not follow the preference: it keeps acting on the real router.
 - The Admin login overwrites the saved router Wi-Fi credentials (Keychain account `netgear-wifi`) with

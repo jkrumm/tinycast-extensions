@@ -19,6 +19,7 @@ import { HELPER_FULL } from "./fixtures";
 
 const hasBun = spawnSync("bun", ["--version"]).status === 0;
 const ENTRY = join(__dirname, "../../scripts/van-sampler.ts");
+const SECRETS = join(__dirname, "../lib/secrets.ts");
 const dirs: string[] = [];
 const tmp = (prefix: string) => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -36,14 +37,24 @@ function run(opts: {
 }) {
   const stateDir = tmp("van-entry-state-");
   const supportDir = tmp("van-entry-support-");
-  const bin = join(tmp("van-entry-bin-"), "van-ble");
+  const binDir = tmp("van-entry-bin-");
+  const bin = join(binDir, "van-ble");
+  const keySeen = join(binDir, "key");
+  // Preloaded into the real process: it never asks the real Keychain or op.
+  // (secrets.ts calls both by absolute path, so a fake on PATH would be skipped.)
+  const preload = join(binDir, "fake-secrets.ts");
+  writeFileSync(
+    preload,
+    `import { setDefaultSecretRunner } from ${JSON.stringify(SECRETS)};
+setDefaultSecretRunner({ exec: async () => "fake-victron-key" });\n`,
+  );
   writeFileSync(
     bin,
-    `#!/bin/sh\ncat >/dev/null\necho '${JSON.stringify(opts.helperOutput ?? HELPER_FULL)}'\n`,
+    `#!/bin/sh\ncat >'${keySeen}'\necho '${JSON.stringify(opts.helperOutput ?? HELPER_FULL)}'\n`,
   );
   chmodSync(bin, 0o755);
   if (opts.paused) writeFileSync(join(stateDir, "paused"), "1");
-  const result = spawnSync("bun", [ENTRY], {
+  const result = spawnSync("bun", ["--preload", preload, ENTRY], {
     encoding: "utf8",
     timeout: 60_000,
     env: {
@@ -53,7 +64,7 @@ function run(opts: {
       VAN_BLE_BIN: bin,
     },
   });
-  return { ...result, stateDir, supportDir };
+  return { ...result, stateDir, supportDir, keySeen };
 }
 
 describe.skipIf(!hasBun)("scripts/van-sampler.ts", () => {
@@ -62,6 +73,8 @@ describe.skipIf(!hasBun)("scripts/van-sampler.ts", () => {
     expect(r.stderr).toBe("");
     expect(r.status).toBe(0);
     expect(r.stdout.trim()).toMatch(/^98 % · \d\d:\d\d$/);
+    expect(readFileSync(r.keySeen, "utf8")).toBe("fake-victron-key");
+    expect(r.stdout).not.toContain("fake-victron-key");
     expect(existsSync(join(r.stateDir, "sampler.json"))).toBe(true);
     const ring = JSON.parse(
       readFileSync(join(r.stateDir, "van-history.json"), "utf8"),

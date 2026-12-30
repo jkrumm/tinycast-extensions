@@ -659,16 +659,9 @@
   },
   "preferences": [
     {
-      "name": "apiToken",
-      "title": "API Token (override)",
-      "description": "Bearer token for the argo proxy — leave blank to resolve it from Keychain / 1Password instead (see API Token Ref)",
-      "type": "password",
-      "required": false
-    },
-    {
       "name": "apiTokenRef",
       "title": "API Token 1Password Ref",
-      "description": "op:// reference used to resolve the API Token when no override and no cached Keychain entry exist",
+      "description": "op:// reference used to resolve the API Token when no cached Keychain entry exists",
       "type": "textfield",
       "required": true,
       "default": "op://common/api/SECRET"
@@ -697,31 +690,17 @@
       "default": "http://192.168.1.1"
     },
     {
-      "name": "netgearPassword",
-      "title": "Netgear Admin Password (override)",
-      "description": "Router admin password — leave blank to resolve it from Keychain / 1Password instead (see Netgear Admin Password Ref)",
-      "type": "password",
-      "required": false
-    },
-    {
       "name": "netgearPasswordRef",
       "title": "Netgear Admin Password 1Password Ref",
-      "description": "op:// reference used to resolve the router admin password when no override and no cached Keychain entry exist",
+      "description": "op:// reference used to resolve the router admin password when no cached Keychain entry exists",
       "type": "textfield",
       "required": true,
       "default": "op://Private/Netgear M2 Jo/Admin Passwort"
     },
     {
-      "name": "victronKey",
-      "title": "Victron Instant Readout Key (override)",
-      "description": "32-hex-char Instant Readout encryption key of the SmartSolar MPPT — leave blank to resolve it from Keychain / 1Password instead (see Victron Key 1Password Ref)",
-      "type": "password",
-      "required": false
-    },
-    {
       "name": "victronKeyRef",
       "title": "Victron Key 1Password Ref",
-      "description": "op:// reference used to resolve the Victron key when no override and no cached Keychain entry exist",
+      "description": "op:// reference used to resolve the Victron key when no cached Keychain entry exists",
       "type": "textfield",
       "required": true,
       "default": "op://Private/Solar Camper Victron/Instant Readout Key"

@@ -4,7 +4,9 @@
 import { startFakeRouter } from "../src/netgear/fake-router";
 
 const PORT = 8188;
-const PASSWORD = "fake";
+// The app takes the admin password from the Keychain, so for click-testing the
+// fake can be told to accept that one (docs/netgear-m2.md).
+const PASSWORD = process.env.FAKE_ROUTER_PASSWORD || "fake";
 
 const router = await startFakeRouter({
   port: PORT,
@@ -13,12 +15,13 @@ const router = await startFakeRouter({
 });
 
 console.log(`Fake Netgear M2 listening on ${router.url}`);
-console.log(`  Admin password: ${PASSWORD}`);
 console.log(`  SIM PIN:        ${router.state.simPin} (locked after a reboot)`);
 console.log("");
 console.log("Point Tinycast at it: Settings → Extensions → jkrumm →");
 console.log(`  Netgear Host = ${router.url}`);
-console.log(`  Netgear Password = ${PASSWORD}  (override preference)`);
+console.log(
+  `  Admin password: ${process.env.FAKE_ROUTER_PASSWORD ? "from FAKE_ROUTER_PASSWORD" : PASSWORD}`,
+);
 console.log(
   "The watchdog job does not read the preference (docs/netgear-m2.md).",
 );

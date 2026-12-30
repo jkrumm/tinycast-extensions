@@ -8,9 +8,7 @@
 /* eslint-disable @typescript-eslint/ban-types */
 
 type ExtensionPreferences = {
-  /** API Token (override) - Bearer token for the argo proxy — leave blank to resolve it from Keychain / 1Password instead (see API Token Ref) */
-  "apiToken"?: string,
-  /** API Token 1Password Ref - op:// reference used to resolve the API Token when no override and no cached Keychain entry exist */
+  /** API Token 1Password Ref - op:// reference used to resolve the API Token when no cached Keychain entry exists */
   "apiTokenRef": string,
   /** API Base URL - argo proxy base URL (incl. /api path prefix) */
   "baseUrl": string,
@@ -18,13 +16,9 @@ type ExtensionPreferences = {
   "defaultProjectId"?: string,
   /** Netgear Host - Base URL of the Netgear Nighthawk M2 (MR2100) */
   "netgearHost": string,
-  /** Netgear Admin Password (override) - Router admin password — leave blank to resolve it from Keychain / 1Password instead (see Netgear Admin Password Ref) */
-  "netgearPassword"?: string,
-  /** Netgear Admin Password 1Password Ref - op:// reference used to resolve the router admin password when no override and no cached Keychain entry exist */
+  /** Netgear Admin Password 1Password Ref - op:// reference used to resolve the router admin password when no cached Keychain entry exists */
   "netgearPasswordRef": string,
-  /** Victron Instant Readout Key (override) - 32-hex-char Instant Readout encryption key of the SmartSolar MPPT — leave blank to resolve it from Keychain / 1Password instead (see Victron Key 1Password Ref) */
-  "victronKey"?: string,
-  /** Victron Key 1Password Ref - op:// reference used to resolve the Victron key when no override and no cached Keychain entry exist */
+  /** Victron Key 1Password Ref - op:// reference used to resolve the Victron key when no cached Keychain entry exists */
   "victronKeyRef": string
 }
 

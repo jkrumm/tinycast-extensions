@@ -33,10 +33,9 @@ First install only: Tinycast → **Settings → Extensions → Install → Add f
 folder does not update the installed copy).
 
 Preferences (Settings → Extensions → jkrumm): `baseUrl` (argo proxy),
-optionally `defaultProjectId`, `netgearHost`. `apiToken`/`netgearPassword`
-are **overrides only** — leave them blank and the extension resolves both
-from macOS Keychain, then 1Password (`apiTokenRef`/`netgearPasswordRef`),
-caching the result so 1Password is only ever asked once. See
+optionally `defaultProjectId`, `netgearHost`. No preference holds a secret: the
+extension resolves each from macOS Keychain, then 1Password (the `*Ref`
+preferences), caching the result so 1Password is only ever asked once. See
 `AGENTS.md` § Secrets.
 
 ## Development

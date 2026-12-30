@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll } from "vitest";
+import { setDefaultSecretRunner } from "../lib/secrets";
 import { configureVanRuntime } from "./runtime";
 import { vanDir, vanLogDir } from "./store";
 
@@ -18,19 +19,35 @@ const logDir = mkdtempSync(join(tmpdir(), "van-logs-"));
 process.env.VAN_SUPPORT_DIR = logDir;
 delete process.env.VAN_BLE_BIN;
 
+export const TEST_VICTRON_KEY = "adeccb947395801a4dd45a2eaa44bf17";
+
+// No test reaches the real Keychain or 1Password: this runner answers the
+// Victron key lookup and fails the suite on any other call.
+const unexpected: string[] = [];
+setDefaultSecretRunner({
+  async exec(bin, args) {
+    if (args[0] === "find-generic-password" && args.includes("victronKey")) {
+      return TEST_VICTRON_KEY;
+    }
+    unexpected.push(`${bin} ${args[0]}`);
+    throw new Error(`unexpected secret lookup in a test: ${bin} ${args[0]}`);
+  },
+});
+
 configureVanRuntime(() => ({
   assetsDir: environment.assetsPath,
   preferences: {
     apiTokenRef: "",
     baseUrl: "",
     netgearPasswordRef: "",
-    // An override, so no test ever reaches the Keychain or 1Password.
-    victronKey: "adeccb947395801a4dd45a2eaa44bf17",
     victronKeyRef: "",
   },
 }));
 
 afterAll(() => {
+  if (unexpected.length) {
+    throw new Error(`unexpected secret lookups: ${unexpected.join(", ")}`);
+  }
   rmSync(stateDir, { recursive: true, force: true });
   rmSync(logDir, { recursive: true, force: true });
 });

@@ -1,6 +1,6 @@
 // Resolution chain for values that must never live in this repo (it will go
-// public) or be pasted into a preference field on every install: an explicit
-// preference override, then macOS Keychain, then 1Password (biometric),
+// public) or sit in a preference, which the launcher stores as plain JSON:
+// macOS Keychain, then 1Password (biometric),
 // caching the 1Password result into Keychain so that's the last time it ever
 // triggers a prompt. No `@raycast/api` import here — keeps this file (and
 // its test) resolvable under vitest, same reason `usage/aggregate.ts` is
@@ -9,6 +9,7 @@
 
 import { execFile } from "child_process";
 import { promisify } from "util";
+import type { Preferences } from "./preferences";
 
 const execFileAsync = promisify(execFile);
 
@@ -25,7 +26,7 @@ export type SecretKey = "apiToken" | "netgearPassword" | "victronKey";
 export class SecretUnavailableError extends Error {
   constructor(key: SecretKey) {
     super(
-      `No ${key} available (no preference override, empty Keychain entry, 1Password unreachable) — run \`make secrets\` in tinycast-extensions.`,
+      `No ${key} available (empty Keychain entry, 1Password unreachable) — run \`make secrets\` in tinycast-extensions.`,
     );
     this.name = "SecretUnavailableError";
   }
@@ -45,21 +46,25 @@ export class SystemSecretRunner implements SecretRunner {
   }
 }
 
+// The runner behind every lookup that does not pass its own. Replaceable so a
+// test or a test process never reaches the real Keychain or 1Password.
+let defaultRunner: SecretRunner = new SystemSecretRunner();
+
+export function setDefaultSecretRunner(runner: SecretRunner): void {
+  defaultRunner = runner;
+}
+
 // For unattended runs (a background command): Keychain only. 1Password's
 // `op read` raises a biometric prompt nobody is there to answer, and a miss
 // just means the secret is unavailable until `make secrets` has run.
 export class KeychainOnlyRunner implements SecretRunner {
-  private readonly system = new SystemSecretRunner();
-
   exec(bin: string, args: string[]): Promise<string> {
     if (bin !== SECURITY_BIN) {
       return Promise.reject(new Error(`${bin} is not allowed unattended`));
     }
-    return this.system.exec(bin, args);
+    return defaultRunner.exec(bin, args);
   }
 }
-
-const defaultRunner = new SystemSecretRunner();
 
 async function readKeychain(
   runner: SecretRunner,
@@ -124,16 +129,14 @@ async function readOnePassword(
 export interface ResolveSecretOptions {
   key: SecretKey;
   ref: string;
-  override?: string;
   runner?: SecretRunner;
 }
 
-// (a) override → (b) Keychain → (c) 1Password (cached into Keychain on hit).
+// (a) Keychain → (b) 1Password (cached into Keychain on hit).
 export async function resolveSecret(
   opts: ResolveSecretOptions,
 ): Promise<string> {
-  const { key, ref, override, runner = defaultRunner } = opts;
-  if (override && override.trim() !== "") return override;
+  const { key, ref, runner = defaultRunner } = opts;
 
   const cached = await readKeychain(runner, key);
   if (cached) return cached;
@@ -147,41 +150,22 @@ export async function resolveSecret(
   throw new SecretUnavailableError(key);
 }
 
-// Shape every call site already has from `getPreferenceValues` — a subset of
-// `lib/preferences.ts`'s `Preferences`, kept separate so this file never has
-// to import it (that path leads back to `@raycast/api`).
-export interface SecretPreferences {
-  apiToken?: string;
-  apiTokenRef: string;
-  netgearPassword?: string;
-  netgearPasswordRef: string;
-  victronKey?: string;
-  victronKeyRef: string;
-}
-
-const OVERRIDE_PREFERENCE = {
-  apiToken: "apiToken",
-  netgearPassword: "netgearPassword",
-  victronKey: "victronKey",
-} as const satisfies Record<SecretKey, keyof SecretPreferences>;
-
 const REF_PREFERENCE = {
   apiToken: "apiTokenRef",
   netgearPassword: "netgearPasswordRef",
   victronKey: "victronKeyRef",
-} as const satisfies Record<SecretKey, keyof SecretPreferences>;
+} as const satisfies Record<SecretKey, keyof Preferences>;
 
 // The convenience entry point every command uses:
 // `await getSecret("apiToken", prefs())`.
 export function getSecret(
   key: SecretKey,
-  preferences: SecretPreferences,
+  preferences: Pick<Preferences, (typeof REF_PREFERENCE)[SecretKey]>,
   runner?: SecretRunner,
 ): Promise<string> {
   return resolveSecret({
     key,
     ref: preferences[REF_PREFERENCE[key]] ?? "",
-    override: preferences[OVERRIDE_PREFERENCE[key]],
     runner,
   });
 }

@@ -47,24 +47,13 @@ build: helper ## Build the extension for Tinycast/Raycast "Add from folder"
 	@echo ""
 	@echo "Built to $(EXT_DIR)/build/ — run 'make deploy' to update Tinycast (first install: Add from folder → $(CURDIR)/$(EXT_DIR)/build)"
 
-TINYCAST_EXT_DIR := $(HOME)/Library/Application Support/com.abueammar.tinycast/extensions/jkrumm
-
 # "Add from folder" is a one-time copy and re-adding does not reliably
 # replace it, so deploy does that copy itself: package.json, built commands
-# and assets/, never source maps. Tinycast reads a command's JS on each run.
+# and assets/, never source maps. Tinycast reads a command's JS on each run and
+# rescans manifests only at launch (scripts/tinycast-install.sh restarts it then).
 deploy: build ## Build and copy straight into Tinycast's installed extension
-	@test -d "$(TINYCAST_EXT_DIR)" || { echo "Not installed yet — add $(CURDIR)/$(EXT_DIR)/build once via Settings → Extensions → Add from folder"; exit 1; }
-	@# Before the new code lands: it reads the van logs from the state dir, not the support folder
-	@scripts/van-logs-copy.sh
-	@cmp -s "$(EXT_DIR)/build/package.json" "$(TINYCAST_EXT_DIR)/package.json"; echo $$? > /tmp/tinycast-manifest-changed
-	rsync -a --delete --exclude '*.map' "$(EXT_DIR)/build/" "$(TINYCAST_EXT_DIR)/"
-	@echo "Deployed to $(TINYCAST_EXT_DIR)"
+	@scripts/tinycast-install.sh "$(CURDIR)/$(EXT_DIR)/build"
 	@launchctl print gui/$$(id -u)/com.jkrumm.netgear-watchdog >/dev/null 2>&1 || echo "note: com.jkrumm.netgear-watchdog is not loaded — expected while parked (docs/netgear-m2.md, The view, the watchdog job and the log). Re-arm: make watchdog-setup"
-	@# Tinycast only rescans manifests at launch — a new/renamed command needs a restart
-	@if [ "$$(cat /tmp/tinycast-manifest-changed)" != 0 ]; then \
-		echo "Manifest changed — restarting Tinycast so it rescans commands"; \
-		osascript -e 'quit app "Tinycast"'; sleep 2; open -a "Tinycast"; \
-	fi
 	@mkdir -p "$(dir $(DEPLOYED_SHA))" && git rev-parse HEAD > "$(DEPLOYED_SHA)"
 
 # The commit the installed extension was built from; `make version` reads it.
@@ -93,7 +82,7 @@ e2e: ## Run the e2e render harness — mounts every command's real React tree ag
 e2e-live: ## E2E_LIVE=1 required — also renders netgear/battery/claude-usage against real sources (read-only), writes markdown to /tmp/tinycast-e2e
 	cd $(EXT_DIR) && E2E_LIVE=1 bun run e2e
 
-fake-router: ## Run the fake Netgear M2 on 127.0.0.1:8188 (password "fake") — point the netgearHost preference at it to click-test without the real router; Ctrl-C stops it
+fake-router: ## Run the fake Netgear M2 on 127.0.0.1:8188 (password "fake", or FAKE_ROUTER_PASSWORD) — point the netgearHost preference at it to click-test without the real router; Ctrl-C stops it
 	cd $(EXT_DIR) && bun scripts/fake-router.ts
 
 previews: ## Render every production hero + the chart gallery to /tmp/tinycast-previews/*.{dark,light}.png and sheet-*.png (ARGS="usage --coresvg" to filter / use macOS' own SVG decoder)
