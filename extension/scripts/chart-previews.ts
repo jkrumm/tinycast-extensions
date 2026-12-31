@@ -300,8 +300,6 @@ for (const [name, spanMs, count] of [
   add("lib-bars", "bar-empty", svg.barChart({ items: [] }));
 }
 
-add("lib-small", "menubar-ring", svg.menuBarRing({ percent: 62 }));
-
 // ─── Stat cards ─────────────────────────────────────────────────────────────
 
 {

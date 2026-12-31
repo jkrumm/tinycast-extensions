@@ -27,8 +27,7 @@ export interface StampedHealth {
   fetchedAt: number;
 }
 
-// The command ssh-es to the peer, so the menu bar (2 m interval) re-asks at
-// most this often.
+// The command ssh-es to the peer, so it is asked again at most this often.
 export const HEALTH_MAX_AGE_MS = 5 * 60_000;
 
 const STATES: readonly HealthState[] = ["ok", "warn", "fail"];
@@ -121,10 +120,6 @@ export function healthTitle(report: HealthReport): string {
   return rest.length === 0
     ? rowTitle(worst)
     : `${rowTitle(worst)} (+${rest.length} more)`;
-}
-
-export function healthMark(state: HealthState): string {
-  return state === "fail" ? "✕" : state === "warn" ? "!" : "";
 }
 
 // Rows grouped per machine, mini first; machines without rows are omitted.

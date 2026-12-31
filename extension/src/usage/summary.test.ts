@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   accountProblem,
   laneGroups,
-  menuBarTitle,
   paceWords,
   planWeight,
   reasonWords,
@@ -88,7 +87,6 @@ describe("working account and severity", () => {
     expect(s.working).toBe("me");
     expect(s.severity).toBe("ok");
     expect(s.hasPicks).toBe(true);
-    expect(menuBarTitle(s)).toBe("me 9%");
     expect(summaryTileStatus(s)).toBe("me · pool 73%");
   });
 
@@ -109,7 +107,6 @@ describe("working account and severity", () => {
       NOW,
     );
     expect(s.severity).toBe("spill");
-    expect(menuBarTitle(s)).toBe("⊘spill");
     expect(s.headline).toContain("No account has room");
   });
 
@@ -120,7 +117,6 @@ describe("working account and severity", () => {
       NOW,
     );
     expect(s.severity).toBe("broken");
-    expect(menuBarTitle(s)).toBe("⚠iu 10");
     expect(s.headline).toContain("me: login expired");
   });
 
@@ -141,7 +137,6 @@ describe("working account and severity", () => {
       NOW,
     );
     expect(s.severity).toBe("low");
-    expect(menuBarTitle(s)).toBe("▾iu 86");
   });
 });
 
@@ -214,7 +209,6 @@ describe("an account whose sample is past the picker's limit", () => {
       "Working on iu · me: sample 7h old — skipped · pool 73% used",
     );
     expect(stale.severity).toBe("broken");
-    expect(menuBarTitle(stale)).toBe("⚠iu 89");
   });
 
   it("is aged, not skipped, between the stale mark and the 6 h limit", () => {

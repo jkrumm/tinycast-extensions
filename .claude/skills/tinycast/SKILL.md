@@ -267,10 +267,9 @@ ExtensionMenuBarImage}.swift`, `Features/Extensions/Model/ExtensionImageSize.swi
   `ExtensionMenuBarImage.swift`) — an `icon` fits into an 18×18pt glyph
   (`.aspectRatio(.fit)`, rendered at 2x for Retina internally, so any SVG
   canvas works — nothing reads as text at that size, keep menu-bar icons to
-  a simple shape). `claude-usage-menu-bar.tsx` uses `lib/svg.ts`'s
-  `menuBarRing()` — a small filled-arc gauge, no text — for a live
-  quota-reflecting icon, and keeps `title` to the working account and its weekly
-  percent, because a status-item title costs real menu-bar space.
+  a simple shape). `runner-menu-bar.tsx` uses `lib/svg.ts`'s
+  `menuBarDot()` as a state icon without a title, because a status-item title costs
+  real menu-bar space.
 
 Stable 0.11.3 (pre-0.12.x) had a 220pt image cap, plain-text tables and no native menu-bar drawing; nothing here targets it.
 

@@ -14,7 +14,6 @@ import {
   modelShare,
   parseIuBudget,
   tileFragment,
-  titleMark,
   unavailableText,
   usageLine,
 } from "./iu-budget";
@@ -163,24 +162,6 @@ describe("derived text", () => {
     );
   });
 
-  it("marks the title only when the budget needs attention", () => {
-    expect(titleMark(viewOf())).toBe("");
-    expect(titleMark(viewOf({ rolling30_usd: 420 }))).toBe("IU 84%");
-    expect(titleMark(viewOf({ rolling30_usd: 578 }))).toBe("IU 116%");
-  });
-
-  it("marks a stale number with ~ and a dead one with ?", () => {
-    const at = (h: number) => new Date(NOW - h * HOUR).toISOString();
-    expect(titleMark(viewOf({ rolling30_usd: 578, fetched_at: at(9) }))).toBe(
-      "IU ~116%",
-    );
-    expect(titleMark(viewOf({ rolling30_usd: 578, fetched_at: at(72) }))).toBe(
-      "IU ?",
-    );
-    // A dead reading that was fine stays quiet.
-    expect(titleMark(viewOf({ fetched_at: at(72) }))).toBe("");
-  });
-
   it("guards a zero window total in the model share", () => {
     expect(modelShare(viewOf({ rolling30_usd: 0 }), 0)).toBeNull();
     expect(modelShare(viewOf(), 125)).toBe(50);
@@ -190,5 +171,11 @@ describe("derived text", () => {
     const r = parseIuBudget(fixture());
     expect(tileFragment(r, NOW)).toBe("IU 50%");
     expect(tileFragment({ kind: "missing" })).toBe("IU —");
+  });
+
+  it("marks a stale tile number with ~ and claims none for a dead one", () => {
+    const r = parseIuBudget(fixture());
+    expect(tileFragment(r, NOW + 8 * HOUR)).toBe("IU ~50%");
+    expect(tileFragment(r, NOW + 72 * HOUR)).toBe("IU ?");
   });
 });

@@ -1,9 +1,8 @@
-// Pure text for the routing view: markdown tables for the Detail, plain lines
-// for the menu-bar dropdown. No @raycast/api.
+// Pure text for the routing view: markdown tables for the Detail. No @raycast/api.
 
 import { Eligibility, RoutingView, divergences, eligibility } from "./routing";
 import { LANES, LanePick } from "./routing";
-import { LaneGroup, laneGroups, laneLabel, reasonWords } from "./summary";
+import { laneGroups, laneLabel, reasonWords } from "./summary";
 import { AccountQuota } from "./types";
 
 const cell = (e: Eligibility | null) =>
@@ -16,18 +15,6 @@ function sideEligibility(
 ): Eligibility | null {
   const a = side?.find((x) => x.id === id);
   return a ? eligibility(a, nowSeconds) : null;
-}
-
-function groupLine(g: LaneGroup): string {
-  const lanes = g.lanes.map(laneLabel).join(", ");
-  return g.account === null
-    ? `${lanes} → spill (${reasonWords(g.reason)})`
-    : `${lanes} → ${g.account} (${reasonWords(g.reason)})`;
-}
-
-// Dropdown: one line per (account, reason) group of lanes.
-export function laneLines(picks: RoutingView["picks"]): string[] {
-  return laneGroups(picks).map(groupLine);
 }
 
 const pickCell = (p: LanePick | undefined) =>

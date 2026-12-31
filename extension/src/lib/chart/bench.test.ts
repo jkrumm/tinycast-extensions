@@ -4,7 +4,6 @@ import {
   areaChart,
   barChart,
   lineChart,
-  menuBarRing,
   statCards,
   tile,
   toDataUri,
@@ -61,7 +60,6 @@ const cases: Array<[string, () => string]> = [
     "barChart horizontal × 6",
     () => barChart({ orientation: "horizontal", items: days.slice(0, 6) }),
   ],
-  ["menuBarRing", () => menuBarRing({ percent: 62 })],
   [
     "tile + trend",
     () => tile({ glyph: "V", name: "Van", status: "82%", trend: van.soc }),

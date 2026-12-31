@@ -1,5 +1,5 @@
-// Pure: Argo's `/agents/overview` quota payload → the accounts the views show,
-// and the compact menu-bar title for several of them. No @raycast/api.
+// Pure: Argo's `/agents/overview` quota payload → the accounts the views show.
+// No @raycast/api.
 
 import { AccountFreshness, AccountQuota, UsageQuotaOk } from "./types";
 

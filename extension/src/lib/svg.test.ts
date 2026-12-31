@@ -14,7 +14,6 @@ import {
   areaChart,
   lineChart,
   barChart,
-  menuBarRing,
   tile,
   statCards,
   statusPanel,
@@ -376,17 +375,6 @@ describe("barChart", () => {
     assertSound("nan h", horizontal);
     expect(horizontal).toContain(">—<");
     assertSound("zeros", barChart({ items: [{ label: "z", value: 0 }] }));
-  });
-});
-
-describe("menuBarRing", () => {
-  it("track + arc, no text (nothing reads at 18pt)", () => {
-    const svg = menuBarRing({ percent: 42 });
-    assertSound("menuBarRing", svg);
-    expect(svg).not.toContain("<text");
-    expect(svg).toContain("<path");
-    expect(menuBarRing({ percent: 90, invert: true })).toContain(C.green);
-    expect(menuBarRing({ percent: NaN })).not.toContain("NaN");
   });
 });
 

@@ -1,7 +1,7 @@
 // Public entry of the SVG chart library for Tinycast hero/tile images. The
 // implementation lives in `lib/chart/` (core: theme + plumbing, series: area /
 // line charts, bars: bar charts, cards: panel and stat cards, gauges: menu-bar
-// ring and dot, tile, hero rows); import from here. Reference: `.claude/skills/svg-charts/SKILL.md`.
+// dot, tile, hero rows); import from here. Reference: `.claude/skills/svg-charts/SKILL.md`.
 
 export {
   HERO_COL_WIDTH,
@@ -40,5 +40,5 @@ export type {
   StatTone,
 } from "./chart/cards";
 
-export { heroRows, menuBarDot, menuBarRing, tile } from "./chart/gauges";
-export type { MenuBarRingSpec, TileSpec } from "./chart/gauges";
+export { heroRows, menuBarDot, tile } from "./chart/gauges";
+export type { TileSpec } from "./chart/gauges";

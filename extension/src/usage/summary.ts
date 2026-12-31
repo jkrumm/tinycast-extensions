@@ -1,5 +1,5 @@
-// Pure: the one reading every Claude usage surface (menu-bar title, dropdown,
-// Detail, hub tile) is built from — which account work goes to, how much of the
+// Pure: the one reading every Claude usage surface (Detail,
+// hub tile) is built from — which account work goes to, how much of the
 // combined weekly capacity is left, whether each account is on pace, and
 // whether anything needs attention. No @raycast/api, no I/O.
 
@@ -196,7 +196,7 @@ function headlineText(s: {
   return `${where}${poolText}`;
 }
 
-// ---- Menu bar / hub tile ---------------------------------------------------
+// ---- Hub tile ---------------------------------------------------
 
 const SEVERITY_MARK: Record<Severity, string> = {
   ok: "",
@@ -204,21 +204,6 @@ const SEVERITY_MARK: Record<Severity, string> = {
   broken: "⚠",
   spill: "⊘",
 };
-
-// "me 9%" — the account work goes to and its own weekly use. Something to
-// look at swaps the `%` for a leading mark so the title stays the same width:
-// the bar behind the notch is full, and a title two characters wider pushes
-// this item (and its neighbours) out of sight — exactly when it matters.
-// Marks: ▾ low headroom, ⚠ a broken account, ⊘ spill.
-export function menuBarTitle(s: UsageSummary): string {
-  if (s.severity === "spill") return `${SEVERITY_MARK.spill}spill`;
-  const w = s.accounts.find((a) => a.working);
-  if (!w) return "—";
-  const n = w.weeklyPct === null ? "—" : String(Math.round(w.weeklyPct));
-  return s.severity === "ok"
-    ? `${w.id} ${n}%`
-    : `${SEVERITY_MARK[s.severity]}${w.id} ${n}`;
-}
 
 // Hub tile status (≤ ~18 characters).
 export function summaryTileStatus(s: UsageSummary): string {

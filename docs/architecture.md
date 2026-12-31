@@ -10,9 +10,7 @@ usage) and the secrets chain (TickTick, Netgear, Victron) where useful.
 |-|-|-|-|-|
 | `my-tasks` | view | `src/my-tasks.tsx` | `ticktick/{client,load,types,format,search,edit,edit-task}.ts(x)` | argo `/ticktick/*` |
 | `quick-add` | view | `src/quick-add.tsx` | `ticktick/{client,types,format,parse,target}.ts` | argo `/ticktick/*` |
-| `ticktick-menu-bar` | menu-bar | `src/ticktick-menu-bar.tsx` | `ticktick/{client,types,format}.ts` | argo `/ticktick/*` |
 | `claude-usage` | view | `src/claude-usage.tsx` | `usage/{quota,limits,spend,aggregate,format,heroes,types}.ts`, `lib/svg.ts` | `claude-account usage --json` (`usage/local.ts`) + argo `/agents/overview`, `/usage/*` |
-| `claude-usage-menu-bar` | menu-bar, `interval: 2m` | `src/claude-usage-menu-bar.tsx` | `usage/{quota,limits,spend,aggregate,format,types}.ts` | same as above |
 | `netgear` | view | `src/netgear.tsx` | `netgear/{client,transport,types,session,flows,pin-store,wifi,status-view,watchdog-storage,internet-probe,apn-model,signal,signal-view,ping}.ts`, sub-views `netgear/{sim-forms,apn,sms,devices,watchdog-view,signal-meter}.tsx` (test/dev only: `netgear/fake-router.ts`), `lib/svg.ts` | Netgear MR2100 HTTP API (`netgearHost` pref) |
 | `netgear-watchdog` | launchd `com.jkrumm.netgear-watchdog`, 60 s, `jobrun` | `extension/scripts/netgear-watchdog.ts` | `netgear/{watchdog-runner,watchdog,watchdog-schedule,watchdog-storage,internet-probe,flows,adapters}.ts` | same Netgear HTTP API (`NETGEAR_HOST`, not the preference) + `curl` captive-portal probe + files in `~/.local/state/netgear-watchdog/` |
 | `battery` | view | `src/battery.tsx` | `battery/{collect,parse,heroes,types}.ts`, `lib/svg.ts` | `batt status --json` + `ioreg -rn AppleSmartBattery` |

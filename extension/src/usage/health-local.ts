@@ -1,6 +1,6 @@
 // The impure half of the Sessions health reading: ask `claude-account health
-// --json` (slow — it ssh-es to the peer machine), cache the answer across the
-// menu bar's short-lived runs, and start the re-login a row offers.
+// --json` (slow — it ssh-es to the peer machine), cache the answer across
+// short-lived command runs, and start the re-login a row offers.
 
 import { LocalStorage } from "@raycast/api";
 import { spawn } from "child_process";

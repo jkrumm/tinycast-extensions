@@ -30,12 +30,8 @@ declare namespace Preferences {
   export type MyTasks = ExtensionPreferences & {}
   /** Preferences accessible in the `quick-add` command */
   export type QuickAdd = ExtensionPreferences & {}
-  /** Preferences accessible in the `ticktick-menu-bar` command */
-  export type TicktickMenuBar = ExtensionPreferences & {}
   /** Preferences accessible in the `claude-usage` command */
   export type ClaudeUsage = ExtensionPreferences & {}
-  /** Preferences accessible in the `claude-usage-menu-bar` command */
-  export type ClaudeUsageMenuBar = ExtensionPreferences & {}
   /** Preferences accessible in the `netgear` command */
   export type Netgear = ExtensionPreferences & {}
   /** Preferences accessible in the `battery` command */
@@ -95,12 +91,8 @@ declare namespace Arguments {
   export type MyTasks = {}
   /** Arguments passed to the `quick-add` command */
   export type QuickAdd = {}
-  /** Arguments passed to the `ticktick-menu-bar` command */
-  export type TicktickMenuBar = {}
   /** Arguments passed to the `claude-usage` command */
   export type ClaudeUsage = {}
-  /** Arguments passed to the `claude-usage-menu-bar` command */
-  export type ClaudeUsageMenuBar = {}
   /** Arguments passed to the `netgear` command */
   export type Netgear = {}
   /** Arguments passed to the `battery` command */

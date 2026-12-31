@@ -1,6 +1,6 @@
 # Claude usage
 
-Where each number of `claude-usage`, `claude-usage-menu-bar` and the hub tile comes from. Code: `extension/src/usage/`.
+Where each number of `claude-usage` and the hub tile comes from. Code: `extension/src/usage/`.
 
 ## Accounts
 
@@ -43,11 +43,9 @@ took it*; only `picked=spill` (reason `no-eligible-account`) is no room (`routin
 freshness, reach and queue on this Mac and the mini. It ssh-es to the peer (≤ ~10 s) and
 exits 1 when a row fails, stdout still the JSON — `usage/local.ts`'s runner resolves on any
 stdout; health gets a 30 s timeout. `usage/health-local.ts loadHealth` caches the last
-reading in LocalStorage (`claude-health`) and asks again only after 5 min, so the menu bar's
-2 m runs mostly read the cache; a failed ask keeps the last reading. The menu bar's
-Sessions section lists non-ok rows (or "All sessions healthy") and appends `!`/`✕` to the
-title (routing's marks unchanged); the Detail has a `## Sessions` table per machine. A row
-with a `fix` is clickable (menu bar) / an action (Detail): `launchRelogin` spawns
+reading in LocalStorage (`claude-health`) and asks again only after 5 min; a failed ask keeps the
+last reading. The Detail has a `## Sessions` table per machine. A row
+with a `fix` is an action: `launchRelogin` spawns
 `~/.local/bin/claude-relogin` with the split args, detached, then HUD "Login started,
 approve in the browser". **Only `claude-relogin <id> [--machine mini|macbook]` is
 accepted** (`parseFixCommand`, id `[a-z0-9-]+`); anything else is rejected, never run
@@ -63,11 +61,7 @@ pick; without the picker, the eligible account with most capacity left, flagged
 unknown; `left` in plan units, "6.8x of 25x"), per-account weekly **pace**
 (`limits.ts weeklyPace`), and a **severity** (spill > broken [auth, exhausted,
 stale or no sample] > low [pool < 15 % left] > ok). Surfaces, one hierarchy:
-menu-bar title `me 9%` = working account + its weekly use; a problem swaps the `%` for a
-leading mark (`▾iu 86` low, `⚠iu 89` broken, `⊘spill`) so the title keeps its width — the bar
-behind the notch is full and a wider title hides the item (ring icon = pool use); dropdown = headline line, Accounts
-(weekly + pace + 5h per account; a sample past the picker's 6 h limit reads "sample 7h old — skipped"), Routing (lanes grouped by account+reason in
-plain words, divergences), Spend submenu; Detail = bold headline, `capacityPanel`
+Detail = bold headline, `capacityPanel`
 (pool + one column per account, pace tick, "out Fri 14:00" / "~20% at reset" /
 "not pickable: …"), `capacityMetrics` row (each account's 5h, spend today / 7 days),
 `## Routing` (lane table: work → account → why; machines table), then spend charts;
@@ -80,11 +74,7 @@ the picker side is `claude-account usage --json` through
 `usage/local.ts`: no file, no fetcher spawn. When Argo and that both fail, the view shows the
 no-data error (`usage/quota.ts`). Weekly-first (a Max plan's binding limit): `usage/limits.ts`
 reads `seven_day`/`five_hour`, plus the weekly pace (linear projection to the reset,
-`runsOutAt` when ahead). The menu-bar title is the bare weekly percent (`14%`, same as the ring;
-` · 5h 85%` appended only at ≥ 80 %). ` (stale)` is appended to the title only when every account's sample is
-stale or missing (`isStaleHint`), and the dropdown says when it was fetched. The menu bar fetches the **7-day**
-spend series (~65 KB; the 30-day one the detail view needs is ~360 KB, 7–15 s over the mobile
-router) and a failed spend fetch is one dropdown line saying why, never a title marker.
+`runsOutAt` when ahead). A failed spend fetch is one line saying why.
 
 ## IU API budget
 
@@ -100,8 +90,7 @@ validation, never throws) and derives percent, state (`ok` < 80 %, `warn`
 **Staleness means the portal session expired** — the old file stays, so age is
 the only failure signal; a `stale` percent renders `IU ~116%`, a `dead` one `IU ?` (no number claimed).
 Missing file → "run `make iu-portal-login` in usage-tracker"; another `schema` →
-"unknown format". Surfaces: menu-bar section "IU API · 30 days" (title gets
-`IU 116%` only in warn/over), a Detail block (daily chart against the cap/30
+"unknown format". Surfaces: a Detail block (daily chart against the cap/30
 line in `usage/heroes.ts` `iuBudgetChart`, top-models table) and the hub tile
 (percent, state colour).
 

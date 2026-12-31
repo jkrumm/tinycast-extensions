@@ -1,85 +1,18 @@
-// Glyphs: the menu-bar ring (d3 `arc` with rounded caps) and dot, the hub
+// Glyphs: the menu-bar dot, the hub
 // `tile` and the `heroRows` composition.
 // Same theme as the charts so every hero reads as one family.
 
-import { arc } from "d3-shape";
 import {
   HERO_COL_WIDTH,
   RaycastColor,
   Size,
   THEME,
-  clamp,
   fadeGradient,
-  isFiniteNumber,
   n,
   svgDocument,
   text,
-  thresholdColor,
 } from "./core";
 import { SparklineSpec, sparklineMarkup } from "./series";
-
-const TAU = Math.PI * 2;
-
-// Track + a value arc with round caps. `arc` paths are centred on the origin,
-// so the arc is translated into place.
-function ringMarkup(opts: {
-  cx: number;
-  cy: number;
-  radius: number;
-  thickness: number;
-  percent: number;
-  color: RaycastColor;
-  trackOpacity?: number;
-}): string {
-  const { cx, cy, radius, thickness, percent, color } = opts;
-  const track = `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="none" stroke="${THEME.color.muted}" stroke-opacity="${opts.trackOpacity ?? THEME.opacity.track}" stroke-width="${n(thickness)}" />`;
-  if (percent <= 0) return track;
-  const d = arc()
-    .cornerRadius(thickness / 2)
-    .digits(1)({
-    innerRadius: radius - thickness / 2,
-    outerRadius: radius + thickness / 2,
-    startAngle: 0,
-    endAngle: (TAU * percent) / 100,
-  });
-  return `${track}<path d="${d}" transform="translate(${n(cx)} ${n(cy)})" fill="${color}" />`;
-}
-
-// ─── Menu-bar ring (small, no text — reads only as a filled arc at 18pt) ───
-
-export interface MenuBarRingSpec {
-  percent: number; // 0-100
-  color?: RaycastColor; // defaults to thresholdColor(percent)
-  invert?: boolean;
-}
-
-// `ExtensionMenuBarImage.swift` fits whatever this returns into an 18×18pt
-// `NSStatusItem` glyph (vector, so any canvas works — 64 is a comfortable
-// stroke unit) — no text, nothing reads at that size. A dim full track plus the
-// coloured round-capped arc so it still reads as "a gauge", not a dot.
-export function menuBarRing(spec: MenuBarRingSpec): string {
-  const size = 64;
-  const percent = clamp(
-    isFiniteNumber(spec.percent) ? spec.percent : 0,
-    0,
-    100,
-  );
-  const color = spec.color ?? thresholdColor(percent, { invert: spec.invert });
-  const thickness = size * 0.22;
-  return svgDocument(
-    size,
-    size,
-    ringMarkup({
-      cx: size / 2,
-      cy: size / 2,
-      radius: size * 0.36,
-      thickness,
-      percent,
-      color,
-      trackOpacity: 0.3,
-    }),
-  );
-}
 
 // A bare status dot for the same 18×18pt glyph: filled, or an empty ring.
 export function menuBarDot(spec: {

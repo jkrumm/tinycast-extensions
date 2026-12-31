@@ -25,25 +25,10 @@
       "icon": "add-task.png"
     },
     {
-      "name": "ticktick-menu-bar",
-      "title": "TickTick",
-      "description": "Überfällige und heutige Aufgaben in der Menüleiste anzeigen",
-      "mode": "menu-bar",
-      "icon": "tasks.png"
-    },
-    {
       "name": "claude-usage",
       "title": "Claude Usage",
       "description": "Claude quota utilization and argo spend, detailed view",
       "mode": "view",
-      "icon": "usage.png"
-    },
-    {
-      "name": "claude-usage-menu-bar",
-      "title": "Claude Usage",
-      "description": "Claude quota and spend summary in the menu bar",
-      "mode": "menu-bar",
-      "interval": "2m",
       "icon": "usage.png"
     },
     {

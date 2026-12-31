@@ -222,13 +222,6 @@ function percentMark(v: IuBudgetView): string {
   return v.freshness === "stale" ? `IU ~${pct}%` : `IU ${pct}%`;
 }
 
-// Menu-bar title suffix: only when the budget needs attention — or did at the
-// last reading, which a dead one can no longer rule out. Empty otherwise: the
-// existing title stays primary.
-export function titleMark(v: IuBudgetView): string {
-  return v.state === "ok" ? "" : percentMark(v);
-}
-
 // Hub tile status fragment (the tile has one short line).
 export function tileFragment(r: IuBudgetReading, nowMs?: number): string {
   return r.kind === "ok" ? percentMark(iuBudgetView(r.data, nowMs)) : "IU —";

@@ -12,7 +12,7 @@ type TickTickClient = Pick<
 >;
 
 // Shared by every command that needs "all open tasks across every project" —
-// my-tasks and ticktick-menu-bar. Accepts a client override for tests.
+// my-tasks. Accepts a client override for tests.
 export async function loadOpenTasks(
   ticktickClient: TickTickClient = defaultClient,
 ): Promise<OpenTasksResult> {

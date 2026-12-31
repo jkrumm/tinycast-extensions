@@ -1,15 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
-  formatPace,
   formatUtilization,
   formatRelativeReset,
   formatSpend,
   formatWeekdayTime,
-  menuBarTitle,
-  menuBarTitleWithFreshness,
   fetchedAgeMinutes,
-  spendErrorText,
-  updatedItemTitle,
   usageTileStatus,
 } from "./format";
 import { quotaLimits } from "./limits";
@@ -76,39 +71,16 @@ describe("formatSpend", () => {
   });
 });
 
-// Seen on 2026-10-09: the menu bar said "12%" — the 5h session, unlabelled —
-// while the weekly was 14 %.
-const BUG_REPORT_QUOTA: UsageQuota = {
+const QUOTA: UsageQuota = {
   five_hour: { utilization: 12.0, resets_at_epoch: 1791554399 },
   seven_day: { utilization: 14.0, resets_at_epoch: 1791993599 },
   fetched_at: 1791553760,
 };
 
-describe("menuBarTitle", () => {
-  it("shows the bare weekly percent, never the 5h number", () => {
-    expect(menuBarTitle(BUG_REPORT_QUOTA)).toBe("14%");
-  });
-
-  it("appends the 5h session only once it is about to bite", () => {
-    const quota: UsageQuota = {
-      ...BUG_REPORT_QUOTA,
-      five_hour: { utilization: 85, resets_at_epoch: 1 },
-    } as UsageQuota;
-    expect(menuBarTitle(quota)).toBe("14% · 5h 85%");
-  });
-
-  it("renders an error title on the error shape", () => {
-    const quota: UsageQuota = { error: "no login", fetched_at: 0 };
-    expect(menuBarTitle(quota)).toBe("Claude: error");
-  });
-});
-
 describe("usageTileStatus", () => {
   it("leads with the weekly", () => {
-    if ("error" in BUG_REPORT_QUOTA) throw new Error("fixture");
-    expect(usageTileStatus(quotaLimits(BUG_REPORT_QUOTA))).toBe(
-      "7d 14% · 5h 12%",
-    );
+    if ("error" in QUOTA) throw new Error("fixture");
+    expect(usageTileStatus(quotaLimits(QUOTA))).toBe("7d 14% · 5h 12%");
   });
 });
 
@@ -116,61 +88,6 @@ describe("formatWeekdayTime", () => {
   it("renders the local weekday and time", () => {
     const local = new Date(2026, 9, 14, 18, 5).getTime() / 1000; // a Wednesday
     expect(formatWeekdayTime(local)).toBe("Wed 18:05");
-  });
-});
-
-describe("formatPace", () => {
-  it("names the projected percent while on track", () => {
-    expect(
-      formatPace({
-        elapsed: 32,
-        projected: 43.7,
-        status: "on-track",
-        runsOutAt: null,
-      }),
-    ).toBe("On track — ~44% at reset");
-  });
-
-  it("says when the week runs out while ahead", () => {
-    const runsOutAt = new Date(2026, 9, 12, 14, 0).getTime() / 1000; // Monday
-    expect(
-      formatPace({ elapsed: 50, projected: 120, status: "ahead", runsOutAt }),
-    ).toBe("Ahead of pace — out ~Mon 14:00");
-  });
-
-  it("does not project too early", () => {
-    expect(
-      formatPace({
-        elapsed: 1,
-        projected: null,
-        status: "early",
-        runsOutAt: null,
-      }),
-    ).toBe("Too early to project");
-  });
-});
-
-describe("menuBarTitleWithFreshness", () => {
-  it("marks only a stale quota, nothing else", () => {
-    expect(menuBarTitleWithFreshness(BUG_REPORT_QUOTA, false)).toBe("14%");
-    expect(menuBarTitleWithFreshness(BUG_REPORT_QUOTA, true)).toBe(
-      "14% (stale)",
-    );
-  });
-});
-
-describe("spendErrorText", () => {
-  it("says why the argo spend fetch failed", () => {
-    expect(spendErrorText(new Error("timed out after 25s"))).toBe(
-      "Spend unavailable — argo timed out after 25s",
-    );
-    expect(spendErrorText(new Error("401: unauthorized"))).toBe(
-      "Spend unavailable — argo rejected the token",
-    );
-    expect(spendErrorText(new TypeError("Could not resolve host"))).toBe(
-      "Spend unavailable — argo not reachable",
-    );
-    expect(spendErrorText("boom")).toBe("Spend unavailable — boom");
   });
 });
 
@@ -182,23 +99,5 @@ describe("fetchedAgeMinutes", () => {
   it("counts whole minutes since a real fetch", () => {
     const now = 1_800_000_000_000;
     expect(fetchedAgeMinutes(1_800_000_000 - 90 * 60, now)).toBe(90);
-  });
-});
-
-describe("updatedItemTitle", () => {
-  const clock = (s: number) => `clock(${s})`;
-
-  it("says no quota sample yet when fetched_at is 0, never a clock from the epoch", () => {
-    expect(updatedItemTitle(0, clock, false)).toBe("No quota sample yet");
-    expect(updatedItemTitle(0, clock, true)).toBe("No quota sample yet");
-  });
-
-  it("shows the fetch clock, marked stale when so", () => {
-    expect(updatedItemTitle(1_800_000_000, clock, false)).toBe(
-      "Updated clock(1800000000)",
-    );
-    expect(updatedItemTitle(1_800_000_000, clock, true)).toBe(
-      "Updated clock(1800000000) (stale)",
-    );
   });
 });

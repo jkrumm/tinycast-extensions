@@ -1,13 +1,13 @@
 ---
 name: svg-charts
-description: The chart/hero/SVG-visualization library of this extension (lib/svg.ts, lib/chart/) — areaChart, lineChart, barChart, status panel, stat cards, menu-bar ring and dot, tiles; theme, design rules, legibility limits, and the `make previews` loop. Use for any chart, hero image, gauge or data-visualization work in extension/.
+description: The chart/hero/SVG-visualization library of this extension (lib/svg.ts, lib/chart/) — areaChart, lineChart, barChart, status panel, stat cards, menu-bar dot, tiles; theme, design rules, legibility limits, and the `make previews` loop. Use for any chart, hero image, gauge or data-visualization work in extension/.
 ---
 
 # svg-charts
 
 Plain-SVG-string chart library for Tinycast Detail heroes, Grid tiles and menu-bar
 icons. d3-scale / d3-shape / d3-time-format are used **as math only** (scales,
-`.nice()` ticks, monotone curves, `arc`, time formats); output is a string, no DOM,
+`.nice()` ticks, monotone curves, time formats); output is a string, no DOM,
 no React. Import from `lib/svg.ts` (re-exports `lib/chart/{core,series,bars,gauges,cards}.ts`).
 Every primitive takes a typed spec object plus `{ width?, height? }` (default
 `HERO_COL_WIDTH` = 720) and returns an `<svg>` string; wrap with `toDataUri()` for
@@ -22,7 +22,7 @@ markdown / `Grid.Item.content` / `MenuBarExtra` icon.
 | `barChart({ items, orientation? })` | vertical day columns (`highlight: "last"`, `threshold`) or `orientation: "horizontal"` ranked rows (spend by lane) |
 | `statusPanel({ columns })` | the top of a Detail: 1–3 big headline numbers with a horizontal gauge and one sub line (see § Status panel) |
 | `statCards({ size: "compact", cards, columns?, width? })` | a hairline strip of label / value cells: the quiet one-row metrics under a panel |
-| `menuBarRing`, `menuBarDot`, `tile`, `heroRows` | 18 pt glyphs without text; hub tile with an optional `trend` line; `heroRows` stacks pre-rendered heroes in one image |
+| `menuBarDot`, `tile`, `heroRows` | 18 pt glyphs without text; hub tile with an optional `trend` line; `heroRows` stacks pre-rendered heroes in one image |
 
 ```ts
 areaChart({
@@ -158,10 +158,10 @@ every production hero. `lib/chart/bench.test.ts` times 1000 renders per primitiv
 
 | Primitive | ms | Primitive | ms |
 |-|-|-|-|
-| areaChart 72 h × 170 pts | 0.34 | menuBarRing | 0.004 |
-| lineChart 72 h | 0.20 | tile + trend | 0.12 |
-| barChart vertical × 7 | 0.03 | areaChart + toDataUri | 0.35 |
-| barChart horizontal × 6 | 0.01 | statusPanel × 2 | <0.1 |
+| areaChart 72 h × 170 pts | 0.34 | tile + trend | 0.12 |
+| lineChart 72 h | 0.20 | areaChart + toDataUri | 0.35 |
+| barChart vertical × 7 | 0.03 | statusPanel × 2 | <0.1 |
+| barChart horizontal × 6 | 0.01 | | |
 
 Budget: < ~2 ms per hero. Large series cost bytes, not time (170 points ≈ 20 KB of SVG) — a tile trend
 downsamples to 60 points; keep chart inputs to the data actually shown.
