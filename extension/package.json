@@ -448,5 +448,17 @@
       "required": true,
       "default": "op://Private/Solar Camper Victron/Instant Readout Key"
     }
-  ]
+  ],
+  "overrides": {
+    "vite": {
+    ".": "7.3.8",
+    "esbuild": "0.27.3"
+  },
+    "postcss": "8.5.18",
+    "nanoid": "3.3.18",
+    "picomatch": "4.0.7",
+    "source-map-js": "1.2.2",
+    "cross-spawn": "7.1.1",
+    "brace-expansion@2": "2.1.6"
+  }
 }
