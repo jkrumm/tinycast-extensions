@@ -6,7 +6,8 @@ WalkingPad, scan and print, and a camper van's BLE power system. Never published
 
 **It installs on the MacBook only**: Tinycast, the router's LAN, `batt`, `networkQuality` and the van's
 Bluetooth are there, not on the mini. Tinycast runs `ray build` output natively (JavaScriptCore, SwiftUI):
-no SDK, no dev server, no hot reload. The target is stable Tinycast, held at 0.19.1 (cask `tinycast`, pinned).
+no SDK, no dev server, no hot reload. The target is stable Tinycast, held at 0.22.0: 0.23.0
+removed the Raycast format. The app was swapped by hand, so the pinned cask still reads 0.19.1; trust `Info.plist`.
 
 ## Safety
 
