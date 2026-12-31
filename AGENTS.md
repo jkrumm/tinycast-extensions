@@ -4,6 +4,9 @@ Personal Tinycast extension: one Raycast-format extension (`extension/`, manifes
 TickTick, Claude usage, a Netgear M2 mobile router, MacBook battery, speed test, Apple Home, Spotify, a
 WalkingPad, scan and print, and a camper van's BLE power system. Never published to the Store.
 
+**Successor:** the native Swift port in `~/SourceRoot/tinycast-native` has every feature. New work goes there; this repo
+gets fixes only, and keeps the van sampler, `van-ble` and the Netgear watchdog.
+
 **It installs on the MacBook only**: Tinycast, the router's LAN, `batt`, `networkQuality` and the van's
 Bluetooth are there, not on the mini. Tinycast runs `ray build` output natively (JavaScriptCore, SwiftUI):
 no SDK, no dev server, no hot reload. The target is stable Tinycast, held at 0.22.0: 0.23.0
