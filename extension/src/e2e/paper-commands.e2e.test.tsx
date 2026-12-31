@@ -18,12 +18,7 @@ vi.mock("../paper/run", () => ({
 
 import PrintSelection from "../print-selection";
 import PrintSelectionSimplex from "../print-selection-simplex";
-import PrintCancel from "../print-cancel";
 import Documents from "../documents";
-
-const say = (message: string, ok = true) => {
-  paper.answer = JSON.stringify({ ok, message });
-};
 
 describe("print and documents commands", () => {
   beforeEach(() => {
@@ -31,21 +26,6 @@ describe("print and documents commands", () => {
     paper.answer = "";
     __hudMessages.length = 0;
     __openedTargets.length = 0;
-  });
-
-  it("a refused or silent paper shows as the HUD", async () => {
-    say("Printer stopped", false);
-    await PrintCancel();
-    paper.answer = "";
-    await PrintCancel();
-    expect(__hudMessages).toEqual(["Printer stopped", "paper did not answer"]);
-  });
-
-  it("Cancel Print Jobs cancels all jobs through paper", async () => {
-    say("Cancelled 2 jobs");
-    await PrintCancel();
-    expect(paper.calls).toEqual([["print", "cancel", "--all"]]);
-    expect(__hudMessages).toEqual(["Cancelled 2 jobs"]);
   });
 
   it("Print Selection asks for a Finder file first and never calls paper", async () => {

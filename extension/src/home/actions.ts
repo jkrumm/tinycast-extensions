@@ -1,6 +1,6 @@
-// Pure core of the no-view commands (scenes, Nami): run one `home` call and
-// turn the outcome into a single HUD line. No @raycast/api import, so it is
-// unit-testable; `scene-command.ts` binds it to showHUD.
+// Pure core of the Home menu bar item's actions (scenes, Nami): run one `home`
+// call and turn the outcome into a single HUD line. No @raycast/api import, so it
+// is unit-testable; `home-menu-bar.tsx` binds it to showHUD.
 
 import { friendlyError } from "./format";
 import { namiPresence, RunHome, runHome, triggerScene } from "./run";

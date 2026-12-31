@@ -52,42 +52,8 @@ declare namespace Preferences {
   export type HomeMenuBar = ExtensionPreferences & {}
   /** Preferences accessible in the `home-climate` command */
   export type HomeClimate = ExtensionPreferences & {}
-  /** Preferences accessible in the `scene-arbeit` command */
-  export type SceneArbeit = ExtensionPreferences & {}
-  /** Preferences accessible in the `scene-aus` command */
-  export type SceneAus = ExtensionPreferences & {}
-  /** Preferences accessible in the `scene-bett-dunkel` command */
-  export type SceneBettDunkel = ExtensionPreferences & {}
-  /** Preferences accessible in the `scene-bett-hell` command */
-  export type SceneBettHell = ExtensionPreferences & {}
-  /** Preferences accessible in the `scene-chill` command */
-  export type SceneChill = ExtensionPreferences & {}
-  /** Preferences accessible in the `scene-gute-nacht` command */
-  export type SceneGuteNacht = ExtensionPreferences & {}
-  /** Preferences accessible in the `scene-guten-morgen` command */
-  export type SceneGutenMorgen = ExtensionPreferences & {}
-  /** Preferences accessible in the `scene-hell` command */
-  export type SceneHell = ExtensionPreferences & {}
-  /** Preferences accessible in the `scene-tv` command */
-  export type SceneTv = ExtensionPreferences & {}
-  /** Preferences accessible in the `nami-comes-along` command */
-  export type NamiComesAlong = ExtensionPreferences & {}
-  /** Preferences accessible in the `nami-stays-home` command */
-  export type NamiStaysHome = ExtensionPreferences & {}
   /** Preferences accessible in the `spotify` command */
   export type Spotify = ExtensionPreferences & {}
-  /** Preferences accessible in the `spotify-play-pause` command */
-  export type SpotifyPlayPause = ExtensionPreferences & {}
-  /** Preferences accessible in the `spotify-next` command */
-  export type SpotifyNext = ExtensionPreferences & {}
-  /** Preferences accessible in the `spotify-previous` command */
-  export type SpotifyPrevious = ExtensionPreferences & {}
-  /** Preferences accessible in the `spotify-louder` command */
-  export type SpotifyLouder = ExtensionPreferences & {}
-  /** Preferences accessible in the `spotify-quieter` command */
-  export type SpotifyQuieter = ExtensionPreferences & {}
-  /** Preferences accessible in the `spotify-play-on-mine` command */
-  export type SpotifyPlayOnMine = ExtensionPreferences & {}
   /** Preferences accessible in the `spotify-play-on-macbook` command */
   export type SpotifyPlayOnMacbook = ExtensionPreferences & {}
   /** Preferences accessible in the `runner-menu-bar` command */
@@ -122,8 +88,6 @@ declare namespace Preferences {
   export type PrintSelection = ExtensionPreferences & {}
   /** Preferences accessible in the `print-selection-simplex` command */
   export type PrintSelectionSimplex = ExtensionPreferences & {}
-  /** Preferences accessible in the `print-cancel` command */
-  export type PrintCancel = ExtensionPreferences & {}
 }
 
 declare namespace Arguments {
@@ -153,42 +117,8 @@ declare namespace Arguments {
   export type HomeMenuBar = {}
   /** Arguments passed to the `home-climate` command */
   export type HomeClimate = {}
-  /** Arguments passed to the `scene-arbeit` command */
-  export type SceneArbeit = {}
-  /** Arguments passed to the `scene-aus` command */
-  export type SceneAus = {}
-  /** Arguments passed to the `scene-bett-dunkel` command */
-  export type SceneBettDunkel = {}
-  /** Arguments passed to the `scene-bett-hell` command */
-  export type SceneBettHell = {}
-  /** Arguments passed to the `scene-chill` command */
-  export type SceneChill = {}
-  /** Arguments passed to the `scene-gute-nacht` command */
-  export type SceneGuteNacht = {}
-  /** Arguments passed to the `scene-guten-morgen` command */
-  export type SceneGutenMorgen = {}
-  /** Arguments passed to the `scene-hell` command */
-  export type SceneHell = {}
-  /** Arguments passed to the `scene-tv` command */
-  export type SceneTv = {}
-  /** Arguments passed to the `nami-comes-along` command */
-  export type NamiComesAlong = {}
-  /** Arguments passed to the `nami-stays-home` command */
-  export type NamiStaysHome = {}
   /** Arguments passed to the `spotify` command */
   export type Spotify = {}
-  /** Arguments passed to the `spotify-play-pause` command */
-  export type SpotifyPlayPause = {}
-  /** Arguments passed to the `spotify-next` command */
-  export type SpotifyNext = {}
-  /** Arguments passed to the `spotify-previous` command */
-  export type SpotifyPrevious = {}
-  /** Arguments passed to the `spotify-louder` command */
-  export type SpotifyLouder = {}
-  /** Arguments passed to the `spotify-quieter` command */
-  export type SpotifyQuieter = {}
-  /** Arguments passed to the `spotify-play-on-mine` command */
-  export type SpotifyPlayOnMine = {}
   /** Arguments passed to the `spotify-play-on-macbook` command */
   export type SpotifyPlayOnMacbook = {}
   /** Arguments passed to the `runner-menu-bar` command */
@@ -223,7 +153,5 @@ declare namespace Arguments {
   export type PrintSelection = {}
   /** Arguments passed to the `print-selection-simplex` command */
   export type PrintSelectionSimplex = {}
-  /** Arguments passed to the `print-cancel` command */
-  export type PrintCancel = {}
 }
 

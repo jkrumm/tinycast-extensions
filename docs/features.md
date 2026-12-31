@@ -38,12 +38,13 @@ Last 20 results persisted in `LocalStorage`.
 - `mergeClimate` fills missing climate values from the last known ones; switches are never back-filled.
 - Climate History tells an age against the clock and takes no "now" value from a point over an hour older
   than the fetch.
-- `scene-*` and `nami-*` commands are one-liners over `home/scene-command.ts`, so the launcher runs a scene
-  by its name.
+- Running a scene or setting Nami's presence by name is a launcher custom command, not an extension command:
+  Tinycast's `customCommands`, kept in dotfiles (`config/tinycast/defaults.json`).
 
 ## Spotify
 
-The commands run `home audio …` through the same spawn. **Play on MacBook** is `home audio release`, then
+The view and **Play on MacBook** run `home audio …` through the same spawn. The other one-key Spotify actions
+are launcher custom commands in dotfiles. **Play on MacBook** is `home audio release`, then
 `tell application "Spotify" to play`. That the desktop app resumes locally is unverified, and macOS may ask
 once for Automation permission for Spotify.
 
@@ -79,7 +80,7 @@ speed hotkeys, and a second binding would fire twice.
 
 ## Scan and print
 
-Scan and print go to `~/.local/bin/paper`, the inbox list and the review decisions to Argo's document routes (`GET /paper/inbox`, `POST /paper/inbox/{name}/decide`, via `lib/argo.ts`); `paper` is the only spawn (`paper/run.ts` spawns it, `paper/result.ts` reads its one JSON line, `paper/actions.ts` maps a verb). The **Scan** view polls `paper scan status`, runs `scan check` while no scan is pending, for the mode of the first scan the flow offers, and reads the inbox from Argo; `scan/view.ts` words the steps and keeps an id allowlist: an id paper does not offer is dropped, and paper's `command` strings are never executed. Each main action is its own row under Next (Enter runs that action); the Progress steps never run one. Every submit confirms with the page count. A new `lastResult` toasts once; the view's own action toasts its own result. Print commands are one-liners whose HUD shows paper's `message`. The scanner, the CUPS queue, the inbox, the document index and their state live in the paper repo (`~/SourceRoot/paper`, `paper schema`): its AGENTS.md owns the eSCL protocol, the pending scan, the blank guard, the print options and the Safety rules for them.
+Scan and print go to `~/.local/bin/paper`, the inbox list and the review decisions to Argo's document routes (`GET /paper/inbox`, `POST /paper/inbox/{name}/decide`, via `lib/argo.ts`); `paper` is the only spawn (`paper/run.ts` spawns it, `paper/result.ts` reads its one JSON line, `paper/actions.ts` maps a verb). The **Scan** view polls `paper scan status`, runs `scan check` while no scan is pending, for the mode of the first scan the flow offers, and reads the inbox from Argo; `scan/view.ts` words the steps and keeps an id allowlist: an id paper does not offer is dropped, and paper's `command` strings are never executed. Each main action is its own row under Next (Enter runs that action); the Progress steps never run one. Every submit confirms with the page count. A new `lastResult` toasts once; the view's own action toasts its own result. The two print-selection commands are one-liners whose HUD shows paper's `message`; Cancel Print Jobs is a launcher custom command in dotfiles. The scanner, the CUPS queue, the inbox, the document index and their state live in the paper repo (`~/SourceRoot/paper`, `paper schema`): its AGENTS.md owns the eSCL protocol, the pending scan, the blank guard, the print options and the Safety rules for them.
 The Printer view is a list over `paper print status` (`print/parse.ts` reads it defensively, `print/view.ts` has the words and poll rhythm). **Documents** opens Argo's Documents page (`<baseUrl without /api>/documents`). Which scanner, queue, inbox and brain paths apply is paper's config (`~/.config/paper/config.json`); the extension has no scan or print preference.
 **Tests never scan or print.** The unit and e2e suites mock `paper/run` (`runPaper`) and `scan/view-run` (its own unit test fakes `argoFetch`); a real `paper scan start`, `submit`, `discard`, review decision or `paper print` from a test or an unattended script is out of bounds.
 
