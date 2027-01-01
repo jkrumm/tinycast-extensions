@@ -236,13 +236,6 @@ export default function MenuBarTasks() {
 // package.json (extension-level, not per-command)
 "preferences": [
   {
-    "name": "apiToken",
-    "title": "API Token",
-    "description": "Vikunja bearer token from vikunja.jkrumm.com",
-    "type": "password",
-    "required": true
-  },
-  {
     "name": "baseUrl",
     "title": "Vikunja URL",
     "type": "textfield",
@@ -259,7 +252,11 @@ export default function MenuBarTasks() {
 ```
 
 ```typescript
-const { apiToken, baseUrl, defaultProjectId } = getPreferenceValues<Preferences>();
+const prefs = getPreferenceValues<Preferences>();
+const { baseUrl, defaultProjectId } = prefs;
+// The token is a secret, not a preference: getSecret resolves it (Keychain, then 1Password), as the ticktick-api skill does; its reference setup is in the repo's AGENTS.md Secrets section.
+// usePromise, not useCachedPromise: a secret is never written to the cache.
+const { data: apiToken } = usePromise(() => getSecret("apiToken", prefs));
 ```
 
 ### useFetch (@raycast/utils) — data fetching with cache
@@ -269,6 +266,7 @@ const { data: tasks, isLoading, revalidate } = useFetch<VikunjaTask[]>(
   `${baseUrl}/api/v1/tasks?filter=${encodeURIComponent(FILTERS[filter])}&sort_by=due_date&expand=labels,assignees`,
   {
     headers: { Authorization: `Bearer ${apiToken}` },
+    execute: apiToken !== undefined,  // wait for the secret: no request with an empty token
     keepPreviousData: true,   // no flash between filter changes
     initialData: [],
     onError: (err) => showToast({ style: Toast.Style.Failure, title: "Failed to load", message: err.message }),
