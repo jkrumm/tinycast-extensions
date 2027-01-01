@@ -1,8 +1,7 @@
 # tinycast-extensions
 
 Personal Tinycast extension: one Raycast-format extension (`extension/`, manifest name `jkrumm`) for
-TickTick, Claude usage, a Netgear M2 mobile router, MacBook battery, speed test, Apple Home, Spotify, a
-WalkingPad, scan and print, and a camper van's BLE power system. Never published to the Store.
+TickTick, Claude usage, a Netgear M2 mobile router, MacBook battery, speed test, Apple Home, Spotify, scan and print, and a camper van's BLE power system. Never published to the Store.
 
 **Successor:** the native Swift port in `~/SourceRoot/tinycast-native` has every feature. New work goes there; this repo
 gets fixes only, and keeps the van sampler, `van-ble` and the Netgear watchdog.
@@ -14,7 +13,7 @@ removed the Raycast format. The app was swapped by hand, so the pinned cask stil
 
 ## Safety
 
-The devices are real: a person stands on the belt, a restart cuts the mobile connection for minutes, and a
+The devices are real: a restart cuts the mobile connection for minutes, and a
 wrong Bluetooth write is irreversible.
 
 - **Router.** Never trigger a Netgear action (reboot, connect, disconnect, SIM PIN, PUK, APN, roaming, SMS
@@ -31,8 +30,6 @@ wrong Bluetooth write is irreversible.
   `helpers/van-ble/main.swift`: opcode `06` goes to no vreg except the keep-alive (`0x93`) and the trends
   request (`0xEC5B`). Never send `0x1030` or `0xEC5C`: they wipe the charger's stored history for good.
   Widening the allowlist is a deliberate, reviewed edit with a `--selftest` case. Read `docs/van.md` first.
-- **WalkingPad.** Never send `POST /start`, `/stop`, `/speed` or `/pref/*` from a test or a proof; a proof is
-  `GET /status`.
 - **Scan and print.** No test or unattended script starts, submits or discards a scan, decides a review or
   prints.
 - **The repo is public.** Nothing secret or identifying goes into code, fixtures or docs. Tinycast's own
@@ -74,7 +71,7 @@ Command entry files must sit at `extension/src/<command>.tsx`; everything else i
 extension/package.json       manifest: commands, preferences
 extension/src/<command>.tsx  entry files, one per command
 extension/src/<feature>/     ticktick usage netgear battery speed-test shortcuts van home spotify
-                             walkingpad runner paper (spawn) scan print apple-llm
+                             runner paper (spawn) scan print apple-llm
 extension/src/lib/           shared only: argo client, secrets, notify, action log, svg + chart/
 extension/src/e2e/           render harness, one suite per view command
 extension/helpers/           Swift: van-ble (Bluetooth), apple-llm (on-device model)
@@ -94,7 +91,7 @@ scripts/                     status, screenshot and van-sampler build scripts
 | `van/`, `helpers/van-ble`, the van sampler, the SoC estimator and its tuning loop | `docs/van.md` |
 | Bluetooth permission or signing of the van sampler | `docs/van-sampler-tcc.md` |
 | `usage/`: accounts, routing, Sessions health, IU budget, spend | `docs/usage.md` |
-| `battery/`, `speed-test/`, `home/`, `spotify/`, `runner/`, `walkingpad/`, `scan/`, `print/`, `paper/`, `apple-llm/`, `shortcuts/` | that section of `docs/features.md` |
+| `battery/`, `speed-test/`, `home/`, `spotify/`, `runner/`, `scan/`, `print/`, `paper/`, `apple-llm/`, `shortcuts/` | that section of `docs/features.md` |
 | A chart, hero image, icon, or a Detail's layout (Metadata) | `docs/charts.md`, then `.claude/skills/svg-charts/SKILL.md` |
 | The end-to-end render harness, `make e2e-live` | `docs/testing.md` |
 | TickTick calls | `.claude/skills/ticktick-api/SKILL.md` |

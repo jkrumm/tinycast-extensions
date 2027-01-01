@@ -69,7 +69,7 @@ describe("hub command", () => {
 
   it("renders one tile per command and shows Offline for a failing loader", async () => {
     const renderer = await renderCommand(<Hub />);
-    await waitFor(() => renderer.root.findAllByType(Grid.Item).length === 14);
+    await waitFor(() => renderer.root.findAllByType(Grid.Item).length === 13);
 
     const offline = () =>
       renderer.root.findAllByType(Grid.Item).filter((tile) =>
@@ -91,7 +91,31 @@ describe("hub command", () => {
     ).toEqual(["Open Netgear", "Open Battery", "Open Printer"]);
 
     const tiles = renderer.root.findAllByType(Grid.Item);
-    expect(tiles).toHaveLength(14);
+    expect(tiles).toHaveLength(13);
+    expect(
+      tiles.map(
+        (tile) =>
+          (
+            tile.props.actions as {
+              props: { children: { props: { title: string } } };
+            }
+          ).props.children.props.title,
+      ),
+    ).toEqual([
+      "Open Tasks",
+      "Open Add Task",
+      "Open Claude Usage",
+      "Open Netgear",
+      "Open Speed Test",
+      "Open Battery",
+      "Open Van Power",
+      "Open Shortcuts",
+      "Open Home",
+      "Open Spotify",
+      "Open Scan",
+      "Open Documents",
+      "Open Printer",
+    ]);
     // Every tile's content is a data: URI SVG — as long as it doesn't throw
     // building that, the harness has already done its job; a failing loader
     // should still produce a valid tile.

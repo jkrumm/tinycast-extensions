@@ -30,8 +30,6 @@ import { tileStatus as homeTileStatus } from "./home/format";
 import { localStorageHome, localStorageStatus } from "./home/run";
 import { tileStatus as spotifyTileStatus } from "./spotify/parse";
 import { readCached as readSpotify } from "./spotify/run";
-import { tileStatus as walkingPadTileStatus } from "./walkingpad/parse";
-import { readCached as readWalkingPad } from "./walkingpad/run";
 import { loadPrinter } from "./print/view-run";
 import { tileStatus as printerTileStatus } from "./print/view";
 import { loadScan } from "./scan/view-run";
@@ -116,13 +114,6 @@ const TILES: TileConfig[] = [
     glyph: "S",
     name: "Spotify",
     color: RAYCAST_COLOR.green,
-  },
-  {
-    command: "walkingpad",
-    icon: "walkingpad",
-    glyph: "W",
-    name: "WalkingPad",
-    color: RAYCAST_COLOR.orange,
   },
   {
     command: "scanner",
@@ -240,17 +231,6 @@ async function spotifyStatus(): Promise<TileData> {
   return { status: spotifyTileStatus(await readSpotify()) };
 }
 
-// Last cached reading only — the host call belongs to the WalkingPad commands.
-async function walkingPadStatus(): Promise<TileData> {
-  const cached = await readWalkingPad();
-  return {
-    status: walkingPadTileStatus(
-      cached?.status ?? null,
-      cached ? Date.now() - cached.at : 0,
-    ),
-  };
-}
-
 // The scan state from `paper scan status` (no scan, no check).
 async function scanStatus(): Promise<TileData> {
   return { status: scanTileStatus(await loadScan()) };
@@ -272,7 +252,6 @@ const STATUS_LOADERS: Record<string, () => Promise<TileData>> = {
   shortcuts: shortcutsStatus,
   home: homeStatus,
   spotify: spotifyStatus,
-  walkingpad: walkingPadStatus,
   scanner: scanStatus,
   documents: async () => ({ status: "" }),
   printer: printerStatus,

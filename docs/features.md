@@ -54,30 +54,6 @@ once for Automation permission for Spotify.
 mode there). The icon alone carries the state: filled serves software-factory steps, orange is blocked or
 unreadable, an empty ring is off.
 
-## WalkingPad
-
-The treadmill's Go host on the mini, reached through its tailnet
-door (HTTPS, bearer token). Contract: walkingpad-mac `docs/protocol.md` §8, golden
-responses copied to `walkingpad/fixtures/`. **Connection is read from the WalkingPad Mac
-app's own storage, no second copy**: the URL from `defaults read com.jkrumm.walkingpad.client
-hostURL`, the token from the login Keychain (`security find-generic-password -s
-com.jkrumm.walkingpad.client -a host-token -w`; the first read asks the owner once, "Always
-Allow" ends it), the start speed from the same domain's `startSpeed` (default 3.0). Nothing
-of it is logged, cached or put in an error: failures read "Token refused", "Timed out",
-"Host unreachable". Rules copied from the Swift client: `GET /status` times out after 5 s;
-commands after 20 s (`POST /start` blocks 4–5 s on the belt's 3-2-1 ramp); `/speed` goes out
-only when a *fresh* `/status` reads active, because the host starts a stopped belt on
-`/speed` — a preset on a standing belt (or a ramping one) is `/start` with the speed instead;
-faster/slower step on the 0.5 grid and send nothing at 0.5/6.0. **Never send `POST /start`,
-`/stop`, `/speed` or `/pref/*` from a test or a proof** — a person stands on the belt;
-tests use a fake `PadClient`/`Transport`, a proof is `GET /status` only.
-
-The view's 3 s poll skips while a read is pending (a slow host would outdate every answer), and a cached
-reading older than 5 minutes is not painted.
-
-The extension's WalkingPad commands get **no global hotkeys**: the WalkingPad Mac app owns Hyper+W and the
-speed hotkeys, and a second binding would fire twice.
-
 ## Scan and print
 
 Scan and print go to `~/.local/bin/paper`, the inbox list and the review decisions to Argo's document routes (`GET /paper/inbox`, `POST /paper/inbox/{name}/decide`, via `lib/argo.ts`); `paper` is the only spawn (`paper/run.ts` spawns it, `paper/result.ts` reads its one JSON line, `paper/actions.ts` maps a verb). The **Scan** view polls `paper scan status`, runs `scan check` while no scan is pending, for the mode of the first scan the flow offers, and reads the inbox from Argo; `scan/view.ts` words the steps and keeps an id allowlist: an id paper does not offer is dropped, and paper's `command` strings are never executed. Each main action is its own row under Next (Enter runs that action); the Progress steps never run one. Every submit confirms with the page count. A new `lastResult` toasts once; the view's own action toasts its own result. The two print-selection commands are one-liners whose HUD shows paper's `message`; Cancel Print Jobs is a launcher custom command in dotfiles. The scanner, the CUPS queue, the inbox, the document index and their state live in the paper repo (`~/SourceRoot/paper`, `paper schema`): its AGENTS.md owns the eSCL protocol, the pending scan, the blank guard, the print options and the Safety rules for them.

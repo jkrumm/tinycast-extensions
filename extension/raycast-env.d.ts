@@ -56,24 +56,6 @@ declare namespace Preferences {
   export type RunnerMenuBar = ExtensionPreferences & {}
   /** Preferences accessible in the `hub` command */
   export type Hub = ExtensionPreferences & {}
-  /** Preferences accessible in the `walkingpad` command */
-  export type Walkingpad = ExtensionPreferences & {}
-  /** Preferences accessible in the `walkingpad-toggle` command */
-  export type WalkingpadToggle = ExtensionPreferences & {}
-  /** Preferences accessible in the `walkingpad-faster` command */
-  export type WalkingpadFaster = ExtensionPreferences & {}
-  /** Preferences accessible in the `walkingpad-slower` command */
-  export type WalkingpadSlower = ExtensionPreferences & {}
-  /** Preferences accessible in the `walkingpad-speed-3-0` command */
-  export type WalkingpadSpeed30 = ExtensionPreferences & {}
-  /** Preferences accessible in the `walkingpad-speed-3-5` command */
-  export type WalkingpadSpeed35 = ExtensionPreferences & {}
-  /** Preferences accessible in the `walkingpad-speed-4-0` command */
-  export type WalkingpadSpeed40 = ExtensionPreferences & {}
-  /** Preferences accessible in the `walkingpad-speed-4-5` command */
-  export type WalkingpadSpeed45 = ExtensionPreferences & {}
-  /** Preferences accessible in the `walkingpad-speed-5-0` command */
-  export type WalkingpadSpeed50 = ExtensionPreferences & {}
   /** Preferences accessible in the `scanner` command */
   export type Scanner = ExtensionPreferences & {}
   /** Preferences accessible in the `documents` command */
@@ -117,24 +99,6 @@ declare namespace Arguments {
   export type RunnerMenuBar = {}
   /** Arguments passed to the `hub` command */
   export type Hub = {}
-  /** Arguments passed to the `walkingpad` command */
-  export type Walkingpad = {}
-  /** Arguments passed to the `walkingpad-toggle` command */
-  export type WalkingpadToggle = {}
-  /** Arguments passed to the `walkingpad-faster` command */
-  export type WalkingpadFaster = {}
-  /** Arguments passed to the `walkingpad-slower` command */
-  export type WalkingpadSlower = {}
-  /** Arguments passed to the `walkingpad-speed-3-0` command */
-  export type WalkingpadSpeed30 = {}
-  /** Arguments passed to the `walkingpad-speed-3-5` command */
-  export type WalkingpadSpeed35 = {}
-  /** Arguments passed to the `walkingpad-speed-4-0` command */
-  export type WalkingpadSpeed40 = {}
-  /** Arguments passed to the `walkingpad-speed-4-5` command */
-  export type WalkingpadSpeed45 = {}
-  /** Arguments passed to the `walkingpad-speed-5-0` command */
-  export type WalkingpadSpeed50 = {}
   /** Arguments passed to the `scanner` command */
   export type Scanner = {}
   /** Arguments passed to the `documents` command */
