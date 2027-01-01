@@ -9,7 +9,7 @@ agent: general-purpose
 The HomeLab proxy at `argo.jkrumm.com/api` absorbs TickTick OAuth2 complexity and exposes a simple Bearer-token API.
 
 **Base URL:** `https://argo.jkrumm.com/api`
-**Auth:** `Authorization: Bearer <token>` on every request (token configured in Raycast preferences)
+**Auth:** `Authorization: Bearer <token>` on every request (token resolved through `lib/secrets.ts`: Keychain, then 1Password; never a preference)
 **Health check:** `GET /api/ping`
 
 ---
@@ -18,11 +18,14 @@ The HomeLab proxy at `argo.jkrumm.com/api` absorbs TickTick OAuth2 complexity an
 
 ```typescript
 import { getPreferenceValues } from "@raycast/api";
+import { getSecret } from "./secrets";
+import type { Preferences } from "./preferences";
 
-const { apiToken, baseUrl } = getPreferenceValues<{ apiToken: string; baseUrl: string }>();
-
+// The base URL is a preference; the token is a secret, resolved per call the way argoFetch does (lib/argo.ts).
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, {
+  const prefs = getPreferenceValues<Preferences>();
+  const apiToken = await getSecret("apiToken", prefs);
+  const res = await fetch(`${prefs.baseUrl.replace(/\/$/, "")}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
