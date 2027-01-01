@@ -572,7 +572,7 @@ final class HistoryReader: NSObject, @preconcurrency CBCentralManagerDelegate, @
 
     func centralManager(
         _ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
-        advertisementData: [String: Any], rssi RSSI: NSNumber
+        advertisementData: [String: Any], rssi _: NSNumber
     ) {
         guard phase == .scanning,
             let manufacturer = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
@@ -1446,10 +1446,10 @@ final class Reader: NSObject, @preconcurrency CBCentralManagerDelegate, @preconc
 
     func centralManager(
         _ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
-        advertisementData: [String: Any], rssi RSSI: NSNumber
+        advertisementData: [String: Any], rssi signal: NSNumber
     ) {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
-        let rssi = RSSI.intValue
+        let rssi = signal.intValue
 
         if !victronDone, let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
             let readout = parseVictron(
@@ -1664,9 +1664,15 @@ final class TccProbe: NSObject, @preconcurrency CBCentralManagerDelegate {
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         let auth = CBCentralManager.authorization
-        if auth == .notDetermined && !waitPrompt { finish("not-determined"); return }
+        if auth == .notDetermined && !waitPrompt {
+            finish("not-determined")
+            return
+        }
         guard auth != .notDetermined else { return }  // dialog still up
-        guard auth == .allowedAlways else { finish("authorization-\(TccProbe.name(auth))"); return }
+        guard auth == .allowedAlways else {
+            finish("authorization-\(TccProbe.name(auth))")
+            return
+        }
         guard central.state == .poweredOn else {
             if central.state == .unknown || central.state == .resetting { return }
             finish("state-\(central.state.rawValue)")
@@ -1680,7 +1686,7 @@ final class TccProbe: NSObject, @preconcurrency CBCentralManagerDelegate {
 
     func centralManager(
         _ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
-        advertisementData: [String: Any], rssi RSSI: NSNumber
+        advertisementData: [String: Any], rssi _: NSNumber
     ) { adverts += 1 }
 
     private func finish(_ failure: String?) {

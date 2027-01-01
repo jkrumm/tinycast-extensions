@@ -67,7 +67,10 @@ if CommandLine.arguments.contains("--selftest") {
     let sample = #"{"mode":"translate","texts":["a"],"to":"German"}"#
     guard let req = try? JSONDecoder().decode(Request.self, from: Data(sample.utf8)),
         req.mode == "translate", req.texts == ["a"], req.to == "German"
-    else { print("FAIL: request decoding"); exit(1) }
+    else {
+        print("FAIL: request decoding")
+        exit(1)
+    }
     let (ok, reason) = availability()
     print("ok (model \(ok ? "available" : "unavailable: \(reason ?? "?")"))")
     exit(0)
