@@ -42,8 +42,8 @@ wrong Bluetooth write is irreversible.
 
 ```
 make install   # bun install --frozen-lockfile
-make check     # helpers, bun check (types), eslint, prettier, vitest, e2e render harness: green is the bar
-               # a helper is rebuilt and selftested only when its main.swift is newer than the binary
+make check     # Swift lint and typecheck, helpers, bun check (types), eslint, prettier, vitest, e2e: green is the bar
+               # a helper is rebuilt and selftested only when its main.swift or scripts/swiftc-flags is newer
 make deploy    # MacBook: build, copy into the installed extension, restart Tinycast if the manifest changed or its store holds a password
                # first run only: copies the van logs to their folder (scripts/van-logs-copy.sh, docs/van.md)
 make version   # the commit the installed extension came from (asks the MacBook when run elsewhere)
@@ -55,6 +55,9 @@ make status    # deployed vs built, background state, watchdog and sampler logs
   The pull names the HTTPS address because an ssh session there has no GitHub key.
 - "Add from folder" in Tinycast is only for the first install; re-adding the folder does not update the
   installed copy.
+- Swift follows basalt-config's standard (`basalt-swift-standard write`, never edit the base): this repo's
+  exceptions and their reasons are in `.swiftlint.yml`. Warnings are errors in `make swift-typecheck` only, not
+  in a build: the MacBook compiles the helpers on `make deploy` with its own compiler.
 - `make check` leaves out `ray lint`: its owner check asks raycast.com and always fails for an unpublished
   extension.
 - The checks prove that the React tree renders and the data is sane, not how Tinycast paints it. After a

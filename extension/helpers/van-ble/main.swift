@@ -57,7 +57,8 @@ func hexEncode(_ bytes: [UInt8]) -> String {
 // as uint16, big-endian in d[54..55].
 func frameIsValid(_ frame: [UInt8]) -> Bool {
     guard frame.count == batteryFrameLength, batteryStartBytes.contains(frame[0]),
-        let d = hexDecode(String(decoding: frame[1...], as: UTF8.self)), d.count == 56
+        let text = String(bytes: frame[1...], encoding: .utf8),
+        let d = hexDecode(text), d.count == 56
     else { return false }
     let sum = d[0..<54].reduce(0) { $0 + Int($1) } & 0xFFFF
     return sum == Int(d[54]) << 8 | Int(d[55])
@@ -199,6 +200,7 @@ struct ChargerPick<Device> {
 
 // An `NWJ` name is the battery and is taken at once. FFE0 alone is a service many devices show, so
 // the first such device is only held until the scan ends without an `NWJ`.
+@MainActor
 struct BatteryPick<Device> {
     private(set) var chosen: Device?
     private var fallback: Device?
@@ -468,9 +470,12 @@ func diag(_ message: String) {
     FileHandle.standardError.write(Data("van-ble: \(message)\n".utf8))
 }
 
-final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+@MainActor
+final class HistoryReader: NSObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
     private enum Phase { case scanning, connecting, discovering, subscribing, readingControl, running, finished }
 
+    // swift-format-ignore: NeverUseImplicitlyUnwrappedOptionals
+    // swiftlint:disable:next implicitly_unwrapped_optional - set in init after super.init: it takes self as delegate
     private var central: CBCentralManager!
     private var phase = Phase.scanning
     private var errors: [String]
@@ -488,7 +493,7 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
     private var days = [UInt16: [UInt8]]()
     private var awaiting: UInt16?
     private var awaitToken = 0
-    private var onReply: (() -> Void)?
+    private var onReply: (@MainActor () -> Void)?
     private var keepAlive: Timer?
 
     // `--victron-probe`: GET-only raw reads of arbitrary vregs, see `victronWriteAllowed`.
@@ -513,7 +518,8 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
     private let reportHistory: Bool  // `--victron-all`: always carries a `victronHistory` key (null when skipped)
 
     init(
-        victronKey: [UInt8]?, errors: [String], probe: [VictronProbeTarget] = [], trends: Bool = false, all: Bool = false,
+        victronKey: [UInt8]?, errors: [String], probe: [VictronProbeTarget] = [], trends: Bool = false,
+        all: Bool = false,
         once: (UInt8, UInt32, UInt8)? = nil, sinceMs: Int64? = nil, skipHistory: Bool = false
     ) {
         self.victronKey = victronKey
@@ -533,7 +539,7 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         }
     }
 
-    private func after(_ seconds: Double, _ block: @escaping () -> Void) {
+    private func after(_ seconds: Double, _ block: @escaping @MainActor () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: block)
     }
 
@@ -766,7 +772,9 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         probeSequence(probe, from: index) { [self] in finish(nil) }
     }
 
-    private func probeSequence(_ targets: [VictronProbeTarget], from index: Int, then done: @escaping () -> Void) {
+    private func probeSequence(
+        _ targets: [VictronProbeTarget], from index: Int, then done: @escaping @MainActor () -> Void
+    ) {
         guard phase == .running else { return }
         guard index < targets.count else { return done() }
         let target = targets[index]
@@ -830,7 +838,8 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
                 let configured = Int(config[2 + 4 * sub]) | Int(config[3 + 4 * sub]) << 8
                 let step = Int(config[4 + 4 * sub]) | Int(config[5 + 4 * sub]) << 8
                 let o = 4 * sub
-                let newest = UInt32(refs[o]) | UInt32(refs[o + 1]) << 8 | UInt32(refs[o + 2]) << 16
+                let newest =
+                    UInt32(refs[o]) | UInt32(refs[o + 1]) << 8 | UInt32(refs[o + 2]) << 16
                     | UInt32(refs[o + 3]) << 24
                 guard step > 0, configured > 0, newest != 0xFFFF_FFFF, newest != 0 else { continue }
                 // One step of overlap, so the newest cached sample is re-read and replaced.
@@ -862,7 +871,9 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         }
     }
 
-    private func pushNext(_ requests: [(UInt8, UInt32, UInt8)], from index: Int, then done: @escaping () -> Void) {
+    private func pushNext(
+        _ requests: [(UInt8, UInt32, UInt8)], from index: Int, then done: @escaping @MainActor () -> Void
+    ) {
         guard phase == .running else { return }
         guard index < requests.count else { return done() }
         let request = requests[index]
@@ -919,8 +930,9 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
             (.lastData, initial[2]), (.lastData, initial[3]),
         ]
         send(steps, from: 0) { [self] in
-            keepAlive = Timer.scheduledTimer(withTimeInterval: historyKeepAliveSeconds, repeats: true) {
-                [self] _ in safeWrite(.lastData, victronKeepAlive)
+            keepAlive = Timer.scheduledTimer(withTimeInterval: historyKeepAliveSeconds, repeats: true) { [self] _ in
+                // A timer added here fires on the main run loop, the queue of the Bluetooth manager.
+                MainActor.assumeIsolated { _ = safeWrite(.lastData, victronKeepAlive) }
             }
             after(1.0) { [self] in
                 if !probe.isEmpty {
@@ -934,7 +946,8 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         }
     }
 
-    private func send(_ steps: [(VictronChannel, [UInt8])], from index: Int, then done: @escaping () -> Void) {
+    private func send(_ steps: [(VictronChannel, [UInt8])], from index: Int, then done: @escaping @MainActor () -> Void)
+    {
         guard phase == .running else { return }
         guard index < steps.count else { return done() }
         guard safeWrite(steps[index].0, steps[index].1) else { return }
@@ -960,7 +973,7 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
 
     // One GET, then `next` on its reply — or after a reply timeout, so one
     // silent register does not lose the remaining days.
-    private func request(_ vreg: UInt16, then next: @escaping () -> Void) {
+    private func request(_ vreg: UInt16, then next: @escaping @MainActor () -> Void) {
         guard phase == .running, safeWrite(.lastData, victronGetFrame(vreg: vreg)) else { return }
         awaiting = vreg
         onReply = next
@@ -1020,7 +1033,10 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
                 "victronProbe": [
                     "requested": probe.map { "\($0.instance):0x\(String($0.vreg, radix: 16))" },
                     "values": probeValues.map {
-                        ["instance": Int($0.instance), "vreg": "0x" + String($0.vreg, radix: 16), "hex": hexEncode($0.data)]
+                        [
+                            "instance": Int($0.instance), "vreg": "0x" + String($0.vreg, radix: 16),
+                            "hex": hexEncode($0.data),
+                        ]
                             as [String: Any]
                     },
                     "responses": probeResponses.map {
@@ -1037,26 +1053,39 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         var output = [String: Any]()
         if trendsMode {
             func hexOf(_ vreg: UInt16) -> Any { latest(vreg).map(hexEncode) as Any? ?? NSNull() }
-            output["victronTrendsRaw"] =
-                trendsAnchor == nil || pushLog.isEmpty
-                ? NSNull()
-                : [
-                    "anchor": ["timeRef": Int(trendsAnchor!.timeRef), "unixMs": trendsAnchor!.unixMs],
-                    "supportedHex": hexOf(0xEC5D),
-                    "tupleHex": hexOf(0xEC5F),
-                    "configsHex": (0..<8).map { hexOf(UInt16(0xEC4A + $0)) },
-                    "timeRefsHex": (0..<8).map { hexOf(UInt16(0xEC52 + $0)) },
-                    "pushes": pushLog,
-                ] as [String: Any]
+            if let anchor = trendsAnchor, !pushLog.isEmpty {
+                output["victronTrendsRaw"] =
+                    [
+                        "anchor": ["timeRef": Int(anchor.timeRef), "unixMs": anchor.unixMs],
+                        "supportedHex": hexOf(0xEC5D),
+                        "tupleHex": hexOf(0xEC5F),
+                        "configsHex": (0..<8).map { hexOf(UInt16(0xEC4A + $0)) },
+                        "timeRefsHex": (0..<8).map { hexOf(UInt16(0xEC52 + $0)) },
+                        "pushes": pushLog,
+                    ] as [String: Any]
+            } else {
+                diag("no trend anchor or no pushed samples: the trends are left out")
+                output["victronTrendsRaw"] = NSNull()
+            }
         }
         let history: Any =
             total == nil && days.isEmpty
             ? NSNull()
             : [
                 "totalHex": total.map(hexEncode) as Any? ?? NSNull(),
-                "days": days.keys.sorted().map { ["vreg": Int($0), "hex": hexEncode(days[$0]!)] as [String: Any] },
+                "days": days.keys.sorted().compactMap { vreg -> [String: Any]? in
+                    guard let bytes = days[vreg] else {
+                        diag("no bytes for history register \(vreg): the day is left out")
+                        return nil
+                    }
+                    return ["vreg": Int(vreg), "hex": hexEncode(bytes)]
+                },
             ] as [String: Any]
-        if wantHistory { output["victronHistory"] = history } else if reportHistory { output["victronHistory"] = NSNull() }
+        if wantHistory {
+            output["victronHistory"] = history
+        } else if reportHistory {
+            output["victronHistory"] = NSNull()
+        }
         output["errors"] = errors
         print(jsonString(output))
         fflush(stdout)
@@ -1066,11 +1095,21 @@ final class HistoryReader: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
 
 // MARK: - Selftest
 
+// A fixture the selftest builds itself: a broken one fails under the name of its case.
+func required<Value>(_ value: Value?, _ name: String) -> Value {
+    guard let value else {
+        print("fail: \(name)")
+        exit(1)
+    }
+    return value
+}
+
 // Vectors: keshavdv/victron-ble tests/test_solar_charger.py (end-to-end parse,
 // decrypted prefix) and syssi/esphome-topband-bms frames_ective.h.
+@MainActor
 func selftest() -> String? {
-    let key = hexDecode("adeccb947395801a4dd45a2eaa44bf17")!
-    let advert = hexDecode("100242a0016207adceb37b605d7e0ee21b24df5c")!
+    let key = required(hexDecode("adeccb947395801a4dd45a2eaa44bf17"), "victron key fixture")
+    let advert = required(hexDecode("100242a0016207adceb37b605d7e0ee21b24df5c"), "victron advert fixture")
     let manufacturer = [UInt8(0xE1), 0x02] + advert
     guard let read = parseVictron(manufacturer: manufacturer, name: nil, rssi: 0, key: key) else {
         return "victron advert not recognised"
@@ -1093,6 +1132,14 @@ func selftest() -> String? {
     corrupt[5] = UInt8(ascii: "9")
     guard !frameIsValid(corrupt) else { return "ective CRC accepts a corrupt frame" }
 
+    guard !frameIsValid(Array(frame.dropLast())), !frameIsValid([frame[0]]), !frameIsValid([]) else {
+        return "ective accepts a frame that is too short"
+    }
+    // The shortest advert that holds a key check byte is 10 bytes.
+    guard parseVictron(manufacturer: Array(manufacturer.prefix(9)), name: nil, rssi: 0, key: key) == nil,
+        parseVictron(manufacturer: [], name: nil, rssi: 0, key: key) == nil
+    else { return "victron accepts an advert that is too short" }
+
     var assembler = FrameAssembler()
     let stream = [UInt8(0x00), 0x11] + frame + corrupt + frame
     var found = [[UInt8]]()
@@ -1108,6 +1155,7 @@ func selftest() -> String? {
         ?? victronHistorySelftest()
 }
 
+@MainActor
 func devicePickSelftest(manufacturer: [UInt8], key: [UInt8], wrongKey: [UInt8]) -> String? {
     guard let ours = parseVictron(manufacturer: manufacturer, name: "ours", rssi: 0, key: key),
         let theirs = parseVictron(manufacturer: manufacturer, name: "theirs", rssi: 0, key: wrongKey)
@@ -1160,9 +1208,9 @@ func devicePickSelftest(manufacturer: [UInt8], key: [UInt8], wrongKey: [UInt8]) 
 func victronHistorySelftest() -> String? {
     let total = "010012000000f7dc0100f7dc01006b14e80a1e0100" + String(repeating: "ff", count: 13)
     let day = "009400000000000000a20a7009000000000053038200000012020000bf0079135c00"
-    let totalRecord = hexDecode("080319104f5822" + total)!
+    let totalRecord = required(hexDecode("080319104f5822" + total), "history total record fixture")
     guard total.count == 68 else { return "history total fixture length \(total.count)" }
-    let dayRecord = hexDecode("0803191050582200" + day.dropFirst(2))!
+    let dayRecord = required(hexDecode("0803191050582200" + day.dropFirst(2)), "history day record fixture")
 
     let whole = victronParseStream(totalRecord + dayRecord)
     guard whole.values.count == 2, whole.rest.isEmpty, whole.values[0].vreg == 0x104F,
@@ -1180,7 +1228,9 @@ func victronHistorySelftest() -> String? {
 
     // Acks, the device list and the instance-0 keep-alive echo are not history.
     let noise = victronParseStream(
-        hexDecode("07000300" + "029f000001000301ff" + "08001893421027" + "080319ed8d42ba09")!)
+        required(
+            hexDecode("07000300" + "029f000001000301ff" + "08001893421027" + "080319ed8d42ba09"),
+            "history noise fixture"))
     guard noise.values.count == 2, noise.rest.isEmpty, !noise.values.contains(where: victronIsHistoryValue) else {
         return "history noise not ignored"
     }
@@ -1200,8 +1250,8 @@ func victronHistorySelftest() -> String? {
     for vreg in victronHistoryVregs where !victronWriteAllowed(channel: .lastData, bytes: victronGetFrame(vreg: vreg)) {
         return "allowlist rejects GET \(String(vreg, radix: 16))"
     }
-    guard victronGetFrame(vreg: 0x104F) == hexDecode("05038119104f")!,
-        victronGetFrame(vreg: 0x106E) == hexDecode("05038119106e")!
+    guard victronGetFrame(vreg: 0x104F) == required(hexDecode("05038119104f"), "GET 0x104F fixture"),
+        victronGetFrame(vreg: 0x106E) == required(hexDecode("05038119106e"), "GET 0x106E fixture")
     else { return "GET frame encoding" }
     let forbidden: [(VictronChannel, [UInt8])] = [
         (.lastData, victronGetFrame(vreg: 0x1030)),  // clear history
@@ -1232,10 +1282,12 @@ func victronHistorySelftest() -> String? {
 // Probe-mode allowlist: GET only, exactly the listed instance/vreg pairs.
 func victronProbeSelftest() -> String? {
     guard let targets = victronParseProbe("0xEC5D,EC5A,0:0x0100") else { return "probe parse" }
-    guard targets == [
-        VictronProbeTarget(instance: 3, vreg: 0xEC5D), VictronProbeTarget(instance: 3, vreg: 0xEC5A),
-        VictronProbeTarget(instance: 0, vreg: 0x0100),
-    ] else { return "probe parse result" }
+    guard
+        targets == [
+            VictronProbeTarget(instance: 3, vreg: 0xEC5D), VictronProbeTarget(instance: 3, vreg: 0xEC5A),
+            VictronProbeTarget(instance: 0, vreg: 0x0100),
+        ]
+    else { return "probe parse result" }
     guard victronParseProbe("0x1030") == nil, victronParseProbe("3:0x1030") == nil,
         victronParseProbe("4:0xEC5D") == nil, victronParseProbe("zz") == nil, victronParseProbe("") == nil
     else { return "probe parse accepts a forbidden target" }
@@ -1245,7 +1297,7 @@ func victronProbeSelftest() -> String? {
             return "probe rejects GET \(hexEncode(frame))"
         }
     }
-    guard victronGetFrame(vreg: 0xEC5D) == hexDecode("05038119ec5d")!
+    guard victronGetFrame(vreg: 0xEC5D) == required(hexDecode("05038119ec5d"), "probe GET fixture")
     else { return "probe GET frame encoding" }
     let forbidden: [[UInt8]] = [
         victronGetFrame(vreg: 0xEC5B),  // not listed
@@ -1264,7 +1316,7 @@ func victronProbeSelftest() -> String? {
         return "probe vreg allowed outside probe mode"
     }
     // 09 (value response) is surfaced: `09 03 19 ec5d 03` = instance 3, vreg, code 3.
-    let reject = victronParseStream(hexDecode("090319ec5d03")!)
+    let reject = victronParseStream(required(hexDecode("090319ec5d03"), "value response fixture"))
     guard reject.responses == [VictronResponse(instance: 3, vreg: 0xEC5D, code: 3)], reject.values.isEmpty else {
         return "value response not parsed"
     }
@@ -1274,9 +1326,13 @@ func victronProbeSelftest() -> String? {
 // Trends allowlist: exactly the one extra write, only in trends mode.
 func victronTrendsSelftest() -> String? {
     let ok = victronTrendRequestFrame(trend: 4, timeRef: 0x01CC_2DDB, maxPush: 28)
-    guard ok == hexDecode("06038219ec5b46" + "04" + "db2dcc01" + "1c")! else { return "trend frame encoding" }
+    guard ok == required(hexDecode("06038219ec5b46" + "04" + "db2dcc01" + "1c"), "trend frame fixture") else {
+        return "trend frame encoding"
+    }
     guard victronWriteAllowed(channel: .lastData, bytes: ok, trends: true) else { return "trends rejects its request" }
-    guard !victronWriteAllowed(channel: .lastData, bytes: ok) else { return "trend request allowed outside trends mode" }
+    guard !victronWriteAllowed(channel: .lastData, bytes: ok) else {
+        return "trend request allowed outside trends mode"
+    }
     guard !victronWriteAllowed(channel: .lastData, bytes: ok, probe: [VictronProbeTarget(instance: 3, vreg: 0xEC5B)])
     else { return "trend request allowed in probe mode" }
     for vreg in victronTrendReadVregs.sorted()
@@ -1320,12 +1376,15 @@ func victronTrendsSelftest() -> String? {
 
 // MARK: - Scan
 
-func jsonString(_ object: Any) -> String {
-    let data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes])
+func jsonString(_ object: Any, options: JSONSerialization.WritingOptions = [.withoutEscapingSlashes]) -> String {
+    let data = try? JSONSerialization.data(withJSONObject: object, options: options)
     return data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
 }
 
-final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+@MainActor
+final class Reader: NSObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
+    // swift-format-ignore: NeverUseImplicitlyUnwrappedOptionals
+    // swiftlint:disable:next implicitly_unwrapped_optional - set in init after super.init: it takes self as delegate
     private var central: CBCentralManager!
     private let victronKey: [UInt8]?
     private var errors: [String]
@@ -1499,7 +1558,8 @@ final class Reader: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         if !scanning && errors.isEmpty { errors.append("bluetooth-unavailable") }
         if !batteryDone && batteryFrame == nil {
             errors.append(
-                batteryPick.chosen == nil ? "battery-not-found" : !batteryConnected ? "battery-connect-failed" : "battery-no-frame")
+                batteryPick.chosen == nil
+                    ? "battery-not-found" : !batteryConnected ? "battery-connect-failed" : "battery-no-frame")
         }
         if victronPick.readout == nil && scanning && !errors.contains("victron-not-found") {
             errors.append("victron-not-found")
@@ -1571,7 +1631,10 @@ if let flag = CommandLine.arguments.firstIndex(of: "--supervise") {
 // Without `--wait-prompt` a not-yet-decided authorization fails at once (proves a persisted grant and,
 // run through `--supervise`, that the child is attributed to the same grant); with it the probe
 // waits up to 120 s for a human to answer the macOS dialog.
-final class TccProbe: NSObject, CBCentralManagerDelegate {
+@MainActor
+final class TccProbe: NSObject, @preconcurrency CBCentralManagerDelegate {
+    // swift-format-ignore: NeverUseImplicitlyUnwrappedOptionals
+    // swiftlint:disable:next implicitly_unwrapped_optional - set in init after super.init: it takes self as delegate
     private var central: CBCentralManager!
     private let waitPrompt: Bool
     private let initial: CBManagerAuthorization
@@ -1637,8 +1700,7 @@ final class TccProbe: NSObject, CBCentralManagerDelegate {
             "pid": getpid(),
             "ppid": getppid(),
         ]
-        let data = (try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys])) ?? Data()
-        print(String(decoding: data, as: UTF8.self))
+        print(jsonString(line, options: [.sortedKeys]))
         exit(ok ? 0 : 3)
     }
 }
@@ -1661,8 +1723,9 @@ if CommandLine.arguments.contains("--selftest") {
 var startupErrors = [String]()
 var key: [UInt8]?
 if isatty(STDIN_FILENO) == 0 {
-    let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
+    let piped = String(bytes: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8)
+    // Bytes that are no text are no key either.
+    let input = piped?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "unreadable"
     if !input.isEmpty {
         if input.count == 32, let bytes = hexDecode(input) {
             key = bytes

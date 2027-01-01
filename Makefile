@@ -1,4 +1,4 @@
-.PHONY: help install van-sampler-build van-sampler-spike van-sampler-notify-test van-sampler-setup van-sampler-teardown van-sampler-status watchdog-setup watchdog-teardown watchdog-status build helper deploy check test lint typecheck clean secrets secrets-clear icons status e2e e2e-live fake-router previews van-eval tinycast-version van-sampler-check hyper-sheet version
+.PHONY: swift-lint swift-typecheck help install van-sampler-build van-sampler-spike van-sampler-notify-test van-sampler-setup van-sampler-teardown van-sampler-status watchdog-setup watchdog-teardown watchdog-status build helper deploy check test lint typecheck clean secrets secrets-clear icons status e2e e2e-live fake-router previews van-eval tinycast-version van-sampler-check hyper-sheet version
 
 EXT_DIR := extension
 RAY := node_modules/.bin/ray
@@ -14,6 +14,10 @@ help: ## Show this help
 
 install: ## Install dependencies (frozen lockfile)
 	cd $(EXT_DIR) && bun install --frozen-lockfile
+
+# One compiler flag list for both builds of a helper (scripts/van-sampler-build.sh reads it too).
+SWIFTC_FLAGS_FILE := scripts/swiftc-flags
+SWIFTC_FLAGS := $(shell cat $(SWIFTC_FLAGS_FILE))
 
 HELPER_SRC := $(EXT_DIR)/helpers/van-ble/main.swift
 HELPER_BIN := $(EXT_DIR)/assets/van-ble
@@ -31,15 +35,15 @@ HELPER_TMP := $(EXT_DIR)/.helper-build
 
 define build-helper
 @mkdir -p $(@D) $(HELPER_TMP)
-swiftc -O -o $(HELPER_TMP)/$(@F) $<
+swiftc -O $(SWIFTC_FLAGS) -o $(HELPER_TMP)/$(@F) $<
 @printf '$(@F) selftest: ' && $(HELPER_TMP)/$(@F) --selftest
 @mv $(HELPER_TMP)/$(@F) $@
 endef
 
-$(HELPER_BIN): $(HELPER_SRC)
+$(HELPER_BIN): $(HELPER_SRC) $(SWIFTC_FLAGS_FILE)
 	$(build-helper)
 
-$(LLM_BIN): $(LLM_SRC)
+$(LLM_BIN): $(LLM_SRC) $(SWIFTC_FLAGS_FILE)
 	$(build-helper)
 
 build: helper ## Build the extension for Tinycast/Raycast "Add from folder"
@@ -72,6 +76,21 @@ typecheck: ## bun check: type errors of the extension and its scripts
 # fails for an account that doesn't exist — this extension is never published.
 lint: ## eslint + prettier (what ray lint runs, minus the Store owner lookup)
 	cd $(EXT_DIR) && bunx eslint src scripts && bunx prettier --check src scripts
+
+SWIFT_DIRS := $(EXT_DIR)/helpers $(EXT_DIR)/scripts
+SWIFT_STANDARD := $(EXT_DIR)/node_modules/.bin/basalt-swift-standard
+
+swift-lint: ## swift format, SwiftLint and the shared Swift standard (basalt-config), every finding is an error
+	swift format lint --strict -r $(SWIFT_DIRS)
+	"$$($(SWIFT_STANDARD) tool swiftlint)" lint --strict --no-cache --quiet
+	$(SWIFT_STANDARD) check
+
+# Warnings are errors here only, never in a build: make deploy compiles on the MacBook, whose compiler may differ.
+swift-typecheck: ## Typecheck every Swift file, warnings as errors
+	@for file in $(EXT_DIR)/helpers/*/main.swift $(EXT_DIR)/scripts/*.swift; do \
+		echo "swiftc -typecheck $$file"; \
+		swiftc -typecheck $(SWIFTC_FLAGS) -warnings-as-errors "$$file" || exit 1; \
+	done
 
 test: ## Run the unit test suite
 	cd $(EXT_DIR) && bun run test
@@ -158,7 +177,7 @@ watchdog-status: ## Is the watchdog loaded and what does jobrun's record say
 	@launchctl print gui/$$(id -u)/$(WATCHDOG_LABEL) 2>/dev/null | grep -E 'state =|last exit code|runs =' || echo "  ✗ not loaded"
 	@jobs-grade --table 2>/dev/null | grep netgear-watchdog || echo "  no jobrun record yet"
 
-check: helper typecheck lint test e2e ## helper selftest + typecheck + lint + test + e2e
+check: swift-lint swift-typecheck helper typecheck lint test e2e ## Swift lint + typecheck, helper selftest, then typecheck, lint, test, e2e
 
 clean: ## Remove build artifacts
 	rm -rf $(EXT_DIR)/dist $(EXT_DIR)/build

@@ -39,7 +39,7 @@ preferences), caching the result so 1Password is only ever asked once. See
 ## Development
 
 ```bash
-make check   # bun check (types) + eslint + prettier + vitest + e2e
+make check   # Swift lint + typecheck, helper selftests, bun check (types), eslint, prettier, vitest, e2e
 make test    # vitest only
 make icons   # regenerate command icon PNGs from assets/src/*.svg
 ```

@@ -10,6 +10,10 @@ spike that decided it, and the fallback. **Status: proven. The spike passed on t
 ad-hoc, so a rebuild with changed bytes loses the grant and needs the spike again. The job may be
 parked (not loaded): dotfiles' `docs/architecture.md`.**
 
+**The next build of the sampler's binary changes its bytes** (Swift 6 mode and the Swift standard's
+repairs). Signed ad-hoc, it asks for Bluetooth again: run `make van-sampler-spike` before
+`make van-sampler-setup`.
+
 ## What the research says (2026-10-16, research-gateway, standard depth)
 
 | Question | Finding | Confidence |

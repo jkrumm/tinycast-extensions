@@ -1,0 +1,24 @@
+# The base is basalt-config's (basalt-swift-standard); only this repo's paths and exceptions are here.
+parent_config: .swiftlint.base.yml
+
+included:
+  - extension/helpers
+  - extension/scripts
+
+# Each helper is one main.swift built by a bare swiftc. Meeting these limits would mean rewriting the
+# protocol code that talks to real devices.
+disabled_rules:
+  # basalt: one file per helper, no package
+  - file_length
+  # basalt: the Bluetooth session is one state machine over one connection
+  - type_body_length
+  # basalt: the protocol parsers branch once per wire case
+  - cyclomatic_complexity
+  # basalt: one selftest is one list of fixtures and cases
+  - function_body_length
+  # basalt: parser results are tuples; naming each would change the types throughout
+  - large_tuple
+
+# Byte-parser names (bytes, nibbles, indexes) and the keys of apple-llm's JSON protocol ("to", "ok").
+identifier_name:
+  excluded: [a, b, c, d, i, n, o, t, hi, lo, iv, ok, to]
