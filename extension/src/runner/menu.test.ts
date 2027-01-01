@@ -26,6 +26,12 @@ describe("runnerMenu", () => {
     );
   });
 
+  it("says a slot count it does not have is unknown", () => {
+    expect(menuOf({ slots: { offered: 4, inUse: null } }).details[0]).toBe(
+      "Slots: 4 offered, unknown in use",
+    );
+  });
+
   it.each([
     "mode-off",
     "away",

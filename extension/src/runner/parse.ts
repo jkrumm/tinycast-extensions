@@ -12,7 +12,8 @@ export interface RunnerStatus {
   reasons: string[];
   // null: no home network recorded yet.
   home: boolean | null;
-  slots: { offered: number; inUse: number };
+  // inUse null: runner-mode could not read docker.
+  slots: { offered: number; inUse: number | null };
   factoryLastSeen: string | null;
 }
 
@@ -68,7 +69,7 @@ export function parseStatus(stdout: string): RunnerReading {
     !(home === null || typeof home === "boolean") ||
     !isRecord(slots) ||
     typeof slots.offered !== "number" ||
-    typeof slots.inUse !== "number" ||
+    !(slots.inUse === null || typeof slots.inUse === "number") ||
     !(factoryLastSeen === null || typeof factoryLastSeen === "string")
   )
     return failed("runner-mode status is missing a field");

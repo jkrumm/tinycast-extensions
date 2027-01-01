@@ -66,7 +66,7 @@ export function runnerMenu(
       : `Blocked: ${reading.error}`,
     details: status
       ? [
-          `Slots: ${status.slots.offered} offered, ${status.slots.inUse} in use`,
+          `Slots: ${status.slots.offered} offered, ${status.slots.inUse ?? "unknown"} in use`,
           factorySeen(status.factoryLastSeen, now),
         ]
       : [],
