@@ -604,13 +604,29 @@ function rsvg(source: string, outPath: string, theme: Theme): void {
   );
 }
 
+// The helpers' shared compiler flags (the Makefile's SWIFTC_FLAGS), read the
+// way scripts/van-sampler-build.sh reads them.
+const swiftcFlagsFile = join(import.meta.dir, "../../scripts/swiftc-flags");
+
+function swiftcFlags(): string[] {
+  return readFileSync(swiftcFlagsFile, "utf8")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
 function coresvgBinary(): string {
   const bin = join(OUT, ".coresvg-render");
   const src = join(import.meta.dir, "coresvg-render.swift");
   const stale =
-    !existsSync(bin) || statSync(bin).mtimeMs < statSync(src).mtimeMs;
+    !existsSync(bin) ||
+    [src, swiftcFlagsFile].some(
+      (input) => statSync(bin).mtimeMs < statSync(input).mtimeMs,
+    );
   if (stale)
-    execFileSync("swiftc", ["-O", "-o", bin, src], { stdio: "inherit" });
+    execFileSync("swiftc", ["-O", ...swiftcFlags(), "-o", bin, src], {
+      stdio: "inherit",
+    });
   return bin;
 }
 
