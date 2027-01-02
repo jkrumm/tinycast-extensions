@@ -244,7 +244,7 @@
     "@types/react": "19.0.10",
     "@types/react-test-renderer": "19.0.0",
     "@types/similarity": "1.2.3",
-    "basalt-config": "2.6.2",
+    "basalt-config": "2.7.1",
     "eslint": "10.12.0",
     "prettier": "3.9.10",
     "react-test-renderer": "19.0.0",
